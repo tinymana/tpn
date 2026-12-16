@@ -1,4 +1,4 @@
-// The few things you'll want to change on thepuppetnetwork.com.
+// The few things you'll want to change on thepuppet.network.
 window.TPN = {
   // true: the top of the site is the YouTube player and the guide shows what's on now.
   live: true,

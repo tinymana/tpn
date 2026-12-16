@@ -1,6 +1,6 @@
 # The Puppet Network
 
-The website for TPN: https://www.thepuppetnetwork.com
+The website for TPN: https://www.thepuppet.network
 
 Plain HTML, CSS and JavaScript on GitHub Pages. Nothing to build: push to `main` and it updates in a minute or two.
 
