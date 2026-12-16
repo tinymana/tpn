@@ -1,7 +1,7 @@
 // The few things you'll want to change on thepuppetnetwork.com.
 window.TPN = {
-  // false: the site says the stream is coming soon. Change to true once TPN is live on YouTube.
-  live: false,
+  // true: the top of the site is the YouTube player and the guide shows what's on now.
+  live: true,
 
   youtube: 'https://www.youtube.com/@watchtpn',
   channelId: 'UCI9K4DGdmTJX9vSfUr18tlA',
