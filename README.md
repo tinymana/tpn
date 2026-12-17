@@ -27,3 +27,4 @@ It also:
 - plays commercials: any videos in `Videos\TPN Commercials` take turns between shows (`tpn_switcher.lua` does the switching)
 - runs AIM TV's overnight show at http://127.0.0.1:8020/aimtv/show/. The show, its song catalog and the scripts that make the songs and VJ intros come from [tinymana/mmtv](https://github.com/tinymana/mmtv) (`show/`) and update by themselves
 - sets up and runs the REDACTED newsroom from the C drive
+- installs TPN News from [tinymana/TPN-news](https://github.com/tinymana/TPN-news), keeps it up to date, and runs it at http://127.0.0.1:8007/studio/?obs

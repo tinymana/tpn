@@ -21,7 +21,7 @@ window.TPN = {
   // [picture in img/cast, name, show]
   cast: [
     ['clyde', 'Reverend Clyde', 'church'], ['walter', 'Walter Graves', 'redacted'], ['vivian', 'Vivian Cross', 'redacted'],
-    ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
+    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
     ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn'],
     ['skip', 'Skip Static', 'aimtv'], ['deedee', 'Dee Dee Decibel', 'aimtv'], ['lint', 'DJ Lint', 'aimtv']
   ],
@@ -30,6 +30,10 @@ window.TPN = {
     aimtv: {
       title: 'AIM TV: Midnight AIM', short: 'AIM TV', color: '#4a0a7a', link: 'https://www.watchaim.live', action: 'Visit AIM TV',
       about: 'Music all night, from bands that don’t exist. Skip Static, Dee Dee Decibel and DJ Lint drop in to introduce the good ones.'
+    },
+    news: {
+      title: 'TPN News', short: 'News', color: '#0a2363', link: 'https://tinymana.github.io/TPN-news/', action: 'Read the stories',
+      about: 'The news is real. The anchor is felt. Hugh Blue reads the world’s top stories and says who reported them, and Dash the sock puppet does the roads.'
     },
     omar: {
       title: 'Omar Knows', color: '#0a4a47', link: 'https://www.omarknows.live', action: 'Ask Omar something',
