@@ -9,11 +9,11 @@
   "Omar": {"title": "Omar Knows", "ready": true},
   "PPN": {"title": "Puppet Philosophy Network", "ready": true},
   "Foiled": {"title": "FOILED!", "ready": true},
-  "Sports": {"title": "TPN Sports", "ready": false, "repo": "TPN-sports", "main": "gantry/server.py", "port": 8013, "page": "studio/?obs"},
-  "History": {"title": "History Unearthed", "ready": false, "repo": "TPN-History-Unearthed", "main": "show/server.py", "port": 8014, "page": "studio/?obs"},
-  "Psychic": {"title": "Deh Card Don't Lie", "ready": false, "repo": "TPN-psychic", "main": "parlour/server.py", "port": 8012, "page": "studio/?obs"},
-  "Goldberg": {"title": "Goldberg's Billions", "ready": false, "repo": "TPN-money", "main": "show/server.py", "port": 8016, "page": "studio/?obs"},
-  "Morning": {"title": "Breakfast and Breakups", "ready": false, "repo": "TPN-bnb", "main": "show/server.py", "port": 8015, "page": "studio/?obs"}
+  "Sports": {"title": "TPN Sports", "ready": true, "repo": "TPN-sports", "main": "gantry/server.py", "port": 8013, "page": "studio/?obs"},
+  "History": {"title": "History Unearthed", "ready": true, "repo": "TPN-History-Unearthed", "main": "show/server.py", "port": 8014, "page": "studio/?obs"},
+  "Psychic": {"title": "Deh Card Don't Lie", "ready": true, "repo": "TPN-psychic", "main": "parlour/server.py", "port": 8012, "page": "studio/?obs"},
+  "Goldberg": {"title": "Goldberg's Billions", "ready": true, "repo": "TPN-money", "main": "show/server.py", "port": 8016, "page": "studio/?obs"},
+  "Morning": {"title": "Breakfast and Breakups", "ready": true, "repo": "TPN-bnb", "main": "show/server.py", "port": 8015, "page": "studio/?obs"}
  },
  "day": [
   ["00:00", "AIM TV"],
