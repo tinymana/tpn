@@ -427,5 +427,44 @@
   "key": "B minor",
   "seconds": 18,
   "lyrics": "[Verse]\nOne for the past, one for the now\nOne for what's coming, don't ask me how\nThe card don't lie"
+ },
+ {
+  "id": "goldberg-1",
+  "scene": "Goldberg",
+  "name": "Goldberg's Billions",
+  "title": "Goldberg's Billions theme, version 1",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "1980s business television theme, confident saxophone, punchy brass, slap bass, glossy synths, smooth male lead with backup singers, big final hit",
+  "bpm": 122,
+  "key": "B major",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nUp, down, all around the town\nRing that bell, it's going down!\nGoldberg's Billions!"
+ },
+ {
+  "id": "goldberg-2",
+  "scene": "Goldberg",
+  "name": "Goldberg's Billions",
+  "title": "Goldberg's Billions theme, version 2",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "big band swing television theme, walking bass, brass stabs, ticker tape rhythm on snare, charming male crooner, opening bell ending",
+  "bpm": 122,
+  "key": "B major",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nUp, down, all around the town\nRing that bell, it's going down!\nGoldberg's Billions!"
+ },
+ {
+  "id": "goldberg-3",
+  "scene": "Goldberg",
+  "name": "Goldberg's Billions",
+  "title": "Goldberg's Billions theme, version 3",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "1980s business television theme, confident saxophone, punchy brass, slap bass, glossy synths, smooth male lead with backup singers, big final hit",
+  "bpm": 122,
+  "key": "B major",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nUp, down, all around the town\nRing that bell, it's going down!\nGoldberg's Billions!"
  }
 ]
