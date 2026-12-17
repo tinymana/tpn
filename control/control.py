@@ -1,5 +1,5 @@
 """TPN Control Center: one button that starts the voices, opens OBS for TPN and keeps it all running.
-It also makes the music (ACE-Step), installs and updates TPN News, shows which commercials are in rotation and looks after the REDACTED newsroom.
+It also makes the music (ACE-Step), installs and updates TPN News and FOILED!, shows which commercials are in rotation and looks after the REDACTED newsroom.
 
 It runs on the streaming PC only and answers only to this PC: http://127.0.0.1:8020
 The desktop icon opens it. Uses nothing outside Python's own library. Tiny Mana Studios.
@@ -10,19 +10,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
 
 LEAD = 5 * 60            # have a show's voices ready this long before it airs
-EARLY = {"news": 12 * 60}  # TPN News also has to gather the stories and record them
+EARLY = {"news": 12 * 60, "foiled": 12 * 60}  # these two also record their lines before they air
 IDLE = 150               # only close voices nobody has used for this long
 LOAD_LIMIT = 15 * 60     # the first start can download the voice model
 HUNG = 180               # restart voices that stop answering for this long
 # (scene, title, minutes, once): "once" plays only on the first pass of the day, so it's the overnight block
 _W = ("Weather", "Your Weather Live", 10, False)
 DEFAULT_LINEUP = [("AIM TV", "Midnight AIM", 360, True), ("News", "TPN News", 20, False), _W, ("News", "TPN News", 20, False), _W, ("REDACTED", "REDACTED", 50, False), _W,
+                  ("Foiled", "FOILED!", 30, False), ("News", "TPN News", 20, False), _W,
                   ("Church", "The Church of Claude", 50, False), _W, ("Omar", "Omar Knows", 41, False), ("PPN", "Puppet Philosophy Network", 9, False), _W]
 
 
@@ -94,12 +95,12 @@ def find_omar():
     return shared(["D:\\omar-voice", os.path.join(HOME, "omar-voice")])
 
 
-def find_news():
-    """TPN News lives in its own folder and borrows Weather's Python and voice maker."""
+def own_folder(s):
+    """TPN News and FOILED! live in their own folders and borrow Weather's Python and voice maker."""
     w = find_weather()
-    if not w or not os.path.exists(os.path.join(TPN_NEWS, "newsroom", "server.py")):
+    if not w or not os.path.exists(os.path.join(s.home, *s.main.split("/"))):
         return None
-    return TPN_NEWS, w[1], {**w[2], "PYTHONUTF8": "1"}
+    return s.home, w[1], {**w[2], "PYTHONUTF8": "1"}
 
 
 def find_newsroom():
@@ -136,6 +137,7 @@ class Show:
         self.retry_at = 0.0
         self.problem = ""
         self.update = False
+        self.getting = ""               # what get_folder() is doing
         self.busy = ""                  # "Updating" while files are being swapped
         self.lock = threading.RLock()
 
@@ -161,18 +163,21 @@ SHOWS = [
     Show("weather", "Your Weather Live", 8004, find_weather, "https://www.yourweather.live/voice/", ("server.py", "gus_ref.wav", "june_ref.wav")),
     Show("church", "The Church of Claude", 8005, find_church, "https://www.allhailclaude.com/voice/", ("server.py", "clyde_ref.wav", "darlene_ref.wav")),
     Show("omar", "Omar Knows", 8006, find_omar, "https://www.omarknows.live/voice/", ("server.py", "omar_ref.wav")),
-    Show("news", "TPN News", 8007, find_news, None, ()),          # get_news() keeps this one up to date
+    Show("news", "TPN News", 8007, lambda: own_folder(BY["news"]), None, ()),       # get_folder() keeps these two up to date
+    Show("foiled", "FOILED!", 8011, lambda: own_folder(BY["foiled"]), None, ()),
 ]
-TPN_NEWS = os.path.join(HOME, "tpn-news")
-TPNN = next(s for s in SHOWS if s.id == "news")
-TPNN.args = ["-m", "newsroom.server"]
+OWN = {"news": ("tpn-news", "TPN-news", "newsroom/server.py"), "foiled": ("tpn-foiled", "TPN-Foiled", "show/server.py")}     # folder, GitHub repo, main file
+for s in SHOWS:
+    if s.id in OWN:
+        s.home, s.source, s.main = os.path.join(HOME, OWN[s.id][0]), f"https://raw.githubusercontent.com/tinymana/{OWN[s.id][1]}/main/", OWN[s.id][2]
+        s.args = ["-m", s.main[:-3].replace("/", ".")]
 NEWS_DIR = os.path.join(HOME, "redacted")
 NEWS = Show("newsroom", "REDACTED newsroom", 8010, find_newsroom, None, ())
 NEWS.args, NEWS.check = ["-m", "newsroom.start"], "/api/state"
 ALL = SHOWS + [NEWS]
 BY = {s.id: s for s in ALL}
 
-run = {"on": False, "smart": True, "golive": True, "newsroom": False, "mylist": False, "mynews": False}
+run = {"on": False, "smart": True, "golive": True, "newsroom": False, "mylist": False, "mynews": False, "myfoiled": False}
 steps = []                  # what the big button is doing right now
 machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": "", "lineup": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
@@ -309,7 +314,7 @@ def look_at_pc():
             l = obs_lineup()
             if l:
                 lineup[:] = l
-            machine["lineup"] = "old" if l and ((not run["mylist"] and not any(x[0].lower() == "aim tv" for x in l)) or (not run["mynews"] and not any(x[0].lower() == "news" for x in l))) else ""
+            machine["lineup"] = "old" if l and any(not run[k] and not any(x[0].lower() == scene for x in l) for k, scene in (("mylist", "aim tv"), ("mynews", "news"), ("myfoiled", "foiled"))) else ""
         except Exception as e:
             log("PC check:", e)
         time.sleep(8)
@@ -708,26 +713,21 @@ def get_show():
             time.sleep(60)
 
 
-NEWS_HOME = "https://raw.githubusercontent.com/tinymana/TPN-news/main/"
-tpn_news = {"state": ""}
-
-
-def get_news():
-    """Installs TPN News the first time and keeps it up to date after that. Nothing changes until every new file is here, and never while it's on the air."""
-    s = TPNN
+def get_folder(s):
+    """Installs a show that lives in its own GitHub folder (TPN News, FOILED!) and keeps it up to date after that. Nothing changes until every new file is here, and never while it's on the air."""
     while True:
         try:
-            if os.path.isdir(os.path.join(TPN_NEWS, ".git")):      # someone's own working copy: leave it alone
-                tpn_news["state"] = ""; time.sleep(1800); continue
-            files = json.loads(fetch(NEWS_HOME + "files.json"))
-            if "newsroom/server.py" not in files or not all(re.fullmatch(r"(?:[\w-]+/)*[\w.-]+", p) and ".." not in p for p in files):
+            if os.path.isdir(os.path.join(s.home, ".git")):      # someone's own working copy: leave it alone
+                s.getting = ""; time.sleep(1800); continue
+            files = json.loads(fetch(s.source + "files.json"))
+            if s.main not in files or not all(re.fullmatch(r"(?:[\w-]+/)*[\w.-]+", p) and ".." not in p for p in files):
                 raise ValueError("the file list doesn't look right")
-            at = lambda p: os.path.join(TPN_NEWS, *p.split("/"))
+            at = lambda p: os.path.join(s.home, *p.split("/"))
             old = [p for p, h in files.items() if sha(at(p)) != h and not (p == "settings.json" and os.path.exists(at(p)))]     # settings are yours
             for n, p in enumerate(old, 1):
-                tpn_news["state"] = f"Getting TPN News ({n} of {len(old)})"
+                s.getting = f"Getting {s.name} ({n} of {len(old)})"
                 if sha(at(p) + ".new") == files[p]: continue
-                data = fetch(NEWS_HOME + p)
+                data = fetch(s.source + p)
                 if hashlib.sha1(data).hexdigest() != files[p]:
                     raise ValueError(p + " didn't arrive whole")
                 os.makedirs(os.path.dirname(at(p)), exist_ok=True)
@@ -735,7 +735,7 @@ def get_news():
                     f.write(data)
             if old:
                 while s.pid and time.time() - s.used < 60:
-                    tpn_news["state"] = "A new version goes in when the show is off the air"; time.sleep(10)
+                    s.getting = "A new version goes in when the show is off the air"; time.sleep(10)
                 with s.lock:
                     s.busy = "Putting in the new version"
                     try:
@@ -747,11 +747,11 @@ def get_news():
                         if was_on and s.want: start(s)
                     finally:
                         s.busy = ""
-                note("TPN News is installed." if len(old) == len(files) else "TPN News has a new version.")
-            tpn_news["state"] = ""
+                note(f"{s.name} is installed." if len(old) == len(files) else f"{s.name} has a new version.")
+            s.getting = ""
             time.sleep(1800)
         except Exception as e:
-            log("TPN News:", repr(e)); tpn_news["state"] = "" if s.find() else "Can't get TPN News right now. Trying again soon."
+            log(s.name + ":", repr(e)); s.getting = "" if s.find() else f"Can't get {s.name} right now. Trying again soon."
             time.sleep(60)
 
 
@@ -1121,7 +1121,7 @@ def act(body):
     elif str(what).startswith("theme"): return themes.act(body)
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
-    elif what == "lineup_ok": run["mylist"] = run["mynews"] = True; machine["lineup"] = ""; save_state()
+    elif what == "lineup_ok": run["mylist"] = run["mynews"] = run["myfoiled"] = True; machine["lineup"] = ""; save_state()
     elif s is NEWS and what == "start": run["newsroom"] = True; save_state(); s.problem = ""; s.fails.clear(); s.retry_at = 0.0; background(start_newsroom)
     elif s is NEWS and what == "stop": run["newsroom"] = False; save_state(); background(stop, s)
     elif s is NEWS and what == "restart": background(restart, s)
@@ -1144,7 +1144,7 @@ def picture():
     out = []
     for s in ALL:
         st = s.state()
-        out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": tpn_news["state"] if s is TPNN else "", "update": s.update, "mine": s.alive(),
+        out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": s.getting, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
     return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
@@ -1279,11 +1279,14 @@ def main():
     background(server.serve_forever)
     rows = connections()
     machine["obs"] = obs_open()
-    if run["on"] and machine["obs"] != "tpn" and not any(w and p in (8004, 8005, 8006, 8007) for p, _, _, w in rows):
+    if run["on"] and machine["obs"] != "tpn" and not any(w and p in (8004, 8005, 8006, 8007, 8011) for p, _, _, w in rows):
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)
-    background(new_switcher); background(themes.place); background(get_show); background(get_news)
+    background(new_switcher); background(themes.place); background(get_show)
+    for s in SHOWS:
+        if s.id in OWN:
+            background(get_folder, s)
     for d in ("C:\\", "D:\\") if WIN else ("/",):
         background(look_at_drive, d)
     background(find_shows); background(look_at_pc); background(watch); background(check_updates)

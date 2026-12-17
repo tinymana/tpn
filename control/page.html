@@ -97,7 +97,7 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
 <section id="extra">
   <div id="adbox"><h2>Commercials</h2><p id="adsay"></p><ol id="adlist"></ol><div class="row"><button id="adopen">Open the commercials folder</button></div>
     <div id="reload" hidden><p>One last step to load the newest schedule, commercials, theme songs and AIM TV: in OBS TPN, open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, then click the round arrow under the list.</p><button id="reloaded">Done</button></div>
-    <div id="relist" class="note" hidden><p>Your lineup in OBS doesn't have TPN News yet. Copy the new one, then in OBS TPN open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, and paste it over everything in the <b>Lineup</b> box.</p><div class="row"><button id="copylist">Copy the new lineup</button><button id="keeplist">Keep mine</button></div></div></div>
+    <div id="relist" class="note" hidden><p>Your lineup in OBS is missing a new show. Copy the new one, then in OBS TPN open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, and paste it over everything in the <b>Lineup</b> box.</p><div class="row"><button id="copylist">Copy the new lineup</button><button id="keeplist">Keep mine</button></div></div></div>
   <div id="musicbox"><h2>AIM TV</h2><p id="msay"></p><div class="row"><a id="watch" class="btn" href="/aimtv/show/" target="_blank" rel="noopener">Watch it here</a><button id="mgo" class="red">Make more songs</button><button id="mstop" hidden>Stop</button></div><ol id="songs"></ol></div>
 </section>
 <section id="themes"><div class="head"><div><h2>Theme songs</h2><p id="tsay"></p></div><button id="tgo" class="red">Make the theme songs</button></div><div id="tlist"></div></section>
@@ -120,7 +120,7 @@ async function press(b){try{const r=await fetch('/api/do',{method:'POST',headers
 function rowFor(s){
   let r=document.getElementById('s-'+s.id);if(r)return r;
   r=document.createElement('div');r.id='s-'+s.id;
-  r.innerHTML='<img alt=""><div><h3></h3><div class="st"></div></div><p class="more"></p><div class="btns"><button class="new">Get new voices</button><button class="a"></button><button class="b">Restart</button></div>';
+  r.innerHTML='<img alt=""><div><h3></h3><div class="st"></div></div><p class="more"></p><div class="btns"><button class="new">Get new voices</button><button class="a"></button><button class="b">Restart</button><a class="btn desk" href="http://127.0.0.1:8011/" target="_blank" rel="noopener" hidden>Producer\u2019s desk</a></div>';
   r.querySelector('img').src='art/'+(s.id=='newsroom'?'redacted':s.id)+'.webp';r.querySelector('h3').textContent=s.name;
   r.querySelector('.new').onclick=()=>press({do:'update',show:s.id});r.querySelector('.b').onclick=()=>press({do:'restart',show:s.id});
   r.querySelector('.a').onclick=e=>press({do:e.currentTarget.dataset.do,show:s.id});$('#shows').append(r);return r}
@@ -132,11 +132,12 @@ function details(s){
   if(s.state=='starting')return s.last&&!/^\d+%|it\/s/.test(s.last)?s.last:'This takes about a minute.';
   if(s.state=='stuck')return'It restarts by itself if this lasts 3 minutes.';
   if(s.id=='news'&&s.state=='ready'&&s.health){const h=s.health,a=[h.stories?`${h.stories} stories`:"Getting the stories"];if(h.updated)a.push('checked '+time(h.updated));if(h.stories)a.push(h.waiting?h.waiting+' lines left to record':'all recorded');if(s.in_use)a.unshift('In use by a show right now');if(s.getting)a.push('new version waiting');return a.join(' \u00b7 ')}
+  if(s.id=='foiled'&&s.state=='ready'&&s.health){const h=s.health,a=[`${h.ready} segment${h.ready==1?'':'s'} ready`,h.waiting?h.waiting+' lines left to record':'all recorded'];if(s.in_use)a.unshift('In use by a show right now');if(s.getting)a.push('new version waiting');return a.join(' \u00b7 ')}
   if(s.state=='ready'){const a=[];if(s.in_use)a.push('In use by a show right now');const t=s.stats;
     if(t){if(t.made)a.push(t.made+' lines made');if(t.warm_queue)a.push(t.warm_queue+' more to record');if(t.saving===false)a.push('can\u2019t save lines to the drive right now')}
     if(s.id=='omar'&&s.health){if(s.health.voice===false)a.push(s.health.voice_error?'voice didn\u2019t load':'voice still loading');if(s.health.chat)a.push('YouTube chat: '+s.health.chat)}
     if(s.update)a.push('new voices are ready to install (takes about a minute off air)');return a.join(' \u00b7 ')||'Waiting for its show.'}
-  const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?'Comes on 5 minutes before '+time(n.start)+'.':''}
+  const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?`Comes on ${s.id=='news'||s.id=='foiled'?12:5} minutes before `+time(n.start)+'.':''}
 function draw(){
   const on=S.run.on,b=$('#big'),busy=S.starting;
   document.title=(on?'\u25CF ':'')+'TPN Control Center';
@@ -145,12 +146,12 @@ function draw(){
   const st=$('#steps'),show=busy||S.steps.some(x=>x.state=='failed');st.hidden=!show;
   const sig=JSON.stringify(S.steps);if(st.dataset.s!==sig){st.dataset.s=sig;st.replaceChildren(...S.steps.map(x=>{const l=document.createElement('li');l.className=x.state;l.textContent=x.text;return l}))}
   $('#stopall').hidden=!on||busy;$('#obs').hidden=S.obs=='tpn'||busy;$('#gl').hidden=S.obs=='tpn';$('#golive').checked=S.run.golive;$('#smart').checked=S.run.smart;
-  const [n,...later]=S.slots,bg=`url(art/${{'aim tv':'aimtv'}[n.id]||(/^(weather|church|omar|news|redacted|ppn)$/.test(n.id)?n.id:'logo')}.webp)`;
+  const [n,...later]=S.slots,bg=`url(art/${{'aim tv':'aimtv'}[n.id]||(/^(weather|church|omar|news|foiled|redacted|ppn)$/.test(n.id)?n.id:'logo')}.webp)`;
   if($('#onair').dataset.b!==bg){$('#onair').dataset.b=bg;$('#onair').style.backgroundImage=bg}
   txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
   for(const s of S.shows){const r=rowFor(s);r.className='show '+s.state;txt(r.querySelector('.st'),s.busy?'Updating':WORD[s.state]);txt(r.querySelector('.more'),details(s));
-    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.new').hidden=!s.update||!!s.busy}
+    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.desk').hidden=s.id!='foiled'||s.state!='ready';r.querySelector('.new').hidden=!s.update||!!s.busy}
   const th=S.themes,busyM=S.music.state=='working'||S.music.state=='stopping',any=th.shows.some(x=>x.takes.length);
   txt($('#tsay'),any?'Pick one for each show. It plays on the Up Next screen before that show. Nothing changes until you pick.':'One theme for every show, three versions each, made on your graphics card for free. Nothing goes on the air until you pick it.');
   $('#tgo').hidden=!th.left||!S.music.here;$('#tgo').disabled=busyM;txt($('#tgo'),busyM?'The music maker is busy':any?`Make the ${th.left} that's missing`.replace(/the (\d+) that's/,(m,n)=>n==1?m:`the ${n} that are`):'Make the theme songs');
@@ -176,7 +177,7 @@ let looking=false;
 async function look(){if(looking)return;looking=true;try{const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});S=await r.json();misses=0;$('#gone').hidden=true;draw()}catch(e){console.warn(e);if(++misses>3)$('#gone').hidden=false}looking=false}
 $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
-const LINEUP='AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10';
+const LINEUP='AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nFoiled | FOILED! | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10';
 $('#copylist').onclick=async()=>{try{await navigator.clipboard.writeText(LINEUP);say('Copied. Paste it into the Lineup box in OBS.')}catch(e){$('#report textarea').value=LINEUP;$('#report').hidden=false;$('#report textarea').select()}};$('#keeplist').onclick=()=>press({do:'lineup_ok'});
 $('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
