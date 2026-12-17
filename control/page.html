@@ -75,6 +75,7 @@ main{padding:26px var(--gap) 40px}
 #pc{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep);padding:22px var(--gap);gap:22px 36px}
 #pc h3{font-size:22px;margin-bottom:6px}#pc p{color:var(--ice)}
 .meter{height:10px;background:#ffffff1f;margin:8px 0 6px}.meter i{display:block;height:100%;background:var(--go);width:0;transition:width .5s}.meter.hot i{background:#ff4a53}
+#ver{align-self:center;opacity:.7}
 footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px var(--gap) 40px;align-items:start}
 #notes{list-style:none;margin:8px 0 0;padding:0;color:var(--ice)}#notes time{display:inline-block;min-width:78px;color:#fff}
 #msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#fff;color:var(--navy);font-weight:600;padding:14px 22px;max-width:min(640px,92vw);z-index:5}
@@ -114,7 +115,7 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
   <div><h3>PPN</h3><p>Plays from the web, so there's nothing to start.</p></div>
   <div><h3>Free space</h3><p id="dt">Checking</p></div>
 </section>
-<footer><div><h3>What just happened</h3><ol id="notes"></ol></div><div class="row"><button id="rep">Copy problem report</button><a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a><a href="https://www.youtube.com/@watchtpn/live" target="_blank" rel="noopener">Watch TPN</a></div></footer>
+<footer><div><h3>What just happened</h3><ol id="notes"></ol></div><div class="row"><button id="rep">Copy problem report</button><a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a><a href="https://www.youtube.com/@watchtpn/live" target="_blank" rel="noopener">Watch TPN</a><span id="ver"></span></div></footer>
 <div id="msg" role="status" hidden></div>
 <div id="report" role="dialog" aria-label="Problem report" hidden><p>Select all of this, copy it and paste it to Claude.</p><textarea readonly></textarea><button>Close</button></div>
 <div id="gone" hidden><h2>The control center is closed</h2><p>Double-click <b>TPN Control Center</b> on the desktop. This page comes back by itself.</p></div>
@@ -148,6 +149,7 @@ function details(s){
     if(s.update)a.push('new voices are ready to install (takes about a minute off air)');return a.join(' \u00b7 ')||'Waiting for its show.'}
   const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?`Comes on ${s.id=='news'||DESK[s.id]?12:5} minutes before `+time(n.start)+'.':''}
 function draw(){
+  txt($('#ver'),S.version?'Version '+S.version:'');
   const on=S.run.on,b=$('#big'),busy=S.starting;
   document.title=(on?'\u25CF ':'')+'TPN Control Center';
   b.disabled=busy;b.classList.toggle('on',on&&!busy);txt(b,busy?'STARTING\u2026':on?'TPN IS ON':'START TPN');
