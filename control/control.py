@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -174,7 +174,7 @@ for s in SHOWS:
     if s.id in OWN:
         at_home(s)
 NEWS_DIR = os.path.join(HOME, "redacted")
-NEWS = Show("newsroom", "REDACTED newsroom", 8010, find_newsroom, None, ())
+NEWS = Show("newsroom", "REDACTED", 8010, find_newsroom, None, ())
 NEWS.args, NEWS.check = ["-m", "newsroom.start"], "/api/state"
 ALL = SHOWS + [NEWS]
 BY = {s.id: s for s in ALL}
@@ -954,11 +954,11 @@ def start_newsroom():
             uv, git = find_uv(), find_git()
             if not uv: return fail("The installer that came with Weather (uv) isn't on this PC. Send Claude a problem report.")
             if not git: return fail("Git isn't on this PC. Install GitHub Desktop, sign in, and press Start again.")
-            if free_space(HOME) < 25e9: return fail("The C drive needs 25 GB free for the newsroom.")
+            if free_space(HOME) < 25e9: return fail("The C drive needs 25 GB free for REDACTED.")
             if not os.path.exists(os.path.join(NEWS_DIR, "newsroom", "start.py")):
                 s.busy = "Downloading a fresh copy of REDACTED"
                 if os.path.isdir(NEWS_DIR) and os.listdir(NEWS_DIR):
-                    return fail(f"There's already a folder at {NEWS_DIR} that isn't the newsroom. Rename it and press Start again.")
+                    return fail(f"There's already a folder at {NEWS_DIR} that isn't REDACTED. Rename it and press Start again.")
                 if not job([git, "clone", "https://github.com/tinymana/redacted.git", NEWS_DIR], HOME, {"GIT_TERMINAL_PROMPT": "0"}, book):
                     return fail("The download from GitHub didn't finish. Press Start to try again.")
             s.busy = "Bringing over your keys and stories from the D drive"
@@ -966,7 +966,7 @@ def start_newsroom():
             if not os.path.exists(env):
                 keys = next((k for k in (read_keys(os.path.join(o, ".env")) for o in olds) if k), None)
                 if keys is None:
-                    note("Couldn't read the REDACTED keys on the D drive. The newsroom will run, but it can't write new scenes until you add them to .env in your redacted folder.")
+                    note("Couldn't read the REDACTED keys on the D drive. REDACTED will run, but it can't write new scenes until you add them to .env in your redacted folder.")
                     with open(os.path.join(NEWS_DIR, ".env.example"), encoding="utf-8") as f:
                         keys = f.read()
                 with open(env, "w", encoding="utf-8") as f:
@@ -980,10 +980,10 @@ def start_newsroom():
                 spots.sort(key=lambda d: os.path.getmtime(os.path.join(d, "newsroom.db")), reverse=True)
                 if spots:
                     bring_over(spots[0], data)
-            s.busy = "Installing the newsroom"
+            s.busy = "Installing REDACTED"
             if not (job([uv, "venv", "-p", "3.11", "--allow-existing", ".venv"], NEWS_DIR, uv_settings(os.path.join(HOME, "yourweather-voice")), book)
                     and job([uv, "pip", "install", "--python", os.path.join(NEWS_DIR, WEATHER_PY), "-r", "requirements.txt"], NEWS_DIR, uv_settings(os.path.join(HOME, "yourweather-voice")), book)):
-                return fail("The newsroom didn't finish installing. Press Start to try again, or send Claude a problem report.")
+                return fail("REDACTED didn't finish installing. Press Start to try again, or send Claude a problem report.")
             s.busy = ""; s.found = True
             start(s)
         except Exception as e:
@@ -1002,7 +1002,7 @@ def bring_over(old, new):
     if free_space(HOME) < size + 30e9:
         with open(os.path.join(NEWS_DIR, ".tpn-data"), "w", encoding="utf-8") as f:
             f.write(old)
-        return note(f"The newsroom's records are {size / 1e9:.0f} GB, too big for the C drive, so it keeps using them where they are.")
+        return note(f"REDACTED's records are {size / 1e9:.0f} GB, too big for the C drive, so it keeps using them where they are.")
     part = new + "-copying"
     for d, _, files in os.walk(old):
         to = os.path.join(part, os.path.relpath(d, old)); os.makedirs(to, exist_ok=True)
@@ -1012,10 +1012,10 @@ def bring_over(old, new):
     if good_db(part):
         if os.path.isdir(new): shutil.rmtree(new, ignore_errors=True)
         os.replace(part, new)
-        note("The newsroom's stories came over from the D drive." + (f" Skipped {lost} file{'s' if lost > 1 else ''} it couldn't read." if lost else ""))
+        note("REDACTED's stories came over from the D drive." + (f" Skipped {lost} file{'s' if lost > 1 else ''} it couldn't read." if lost else ""))
     else:
         os.replace(part, new + "-damaged")
-        note("The newsroom's database on the D drive is damaged, so it starts fresh. The old one is still on D, untouched.")
+        note("REDACTED's database on the D drive is damaged, so it starts fresh. The old one is still on D, untouched.")
 
 
 OLD_NEWS = []
