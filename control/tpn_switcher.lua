@@ -160,7 +160,30 @@ local function next_jingle()
 end
 
 -- Tells up-next.html what is next. A vote that lands later still wins its block.
-local function write_bumper(show, ends)
+-- The theme picked for a show in the TPN Control Center: file and length. Weather airs so often that
+-- every other time it gets the network jingle instead.
+local weather_turn = false
+local function theme_for(show)
+  if show.scene == "Weather" then
+    weather_turn = not weather_turn
+    if not weather_turn then return nil end
+  end
+  local f = io.open(script_path() .. "themes/list.txt", "r")
+  if not f then return nil end
+  for line in f:lines() do
+    local scene, file, secs = line:match("^(.-)|([%w%-]+%.mp3)|([%d%.]+)")
+    if scene == show.scene then
+      f:close()
+      local there = io.open(script_path() .. "themes/" .. file, "rb")
+      if not there then return nil end
+      there:close()
+      return file, math.min(25, math.ceil(tonumber(secs) or 0))
+    end
+  end
+  f:close()
+end
+
+local function write_bumper(show, ends, theme)
   local f = io.open(script_path() .. "now.js", "w")
   if not f then return warn_once("Could not write now.js beside the script. Move the TPN folder somewhere you can save files, like Documents.") end
   local later, t = {}, slot_ends
@@ -170,7 +193,7 @@ local function write_bumper(show, ends)
     later[#later + 1] = string.format("{title:%s,at:%d}", js(s.title), starts * 1000)
     t = stops
   end
-  f:write(string.format("window.TPN={next:%s,starts:%d,jingle:%d,later:[%s]};\n", js(show.title), ends * 1000, next_jingle(), table.concat(later, ",")))
+  f:write(string.format("window.TPN={next:%s,starts:%d,jingle:%d,theme:%s,later:[%s]};\n", js(show.title), ends * 1000, theme and jingle or next_jingle(), theme and js("themes/" .. theme) or "null", table.concat(later, ",")))
   f:close()
 end
 
@@ -303,8 +326,9 @@ end
 
 local function start_show(show, now)
   if scene_exists(bumper) and bumper_secs > 0 and bumper ~= show.scene then
-    bump = { show = show, ends = now + bumper_secs }
-    write_bumper(show, bump.ends)
+    local theme, length = theme_for(show)
+    bump = { show = show, ends = now + math.max(bumper_secs, length or 0) }
+    write_bumper(show, bump.ends, theme)
     end_preload()
     go_to(bumper)
     say("Up next: " .. show.title)

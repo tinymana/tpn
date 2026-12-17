@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TPN Up Next</title>
+<style>
+@font-face{font-family:TPN;font-style:italic;font-weight:800;src:url(art/barlow-condensed-latin-800-italic.woff2);unicode-range:U+0000-00FF,U+2010-2044}
+@font-face{font-family:TPN;font-style:italic;font-weight:800;src:url(art/barlow-condensed-latin-ext-800-italic.woff2);unicode-range:U+0100-02FF}
+@font-face{font-family:TPN;font-style:italic;font-weight:600;src:url(art/barlow-condensed-latin-600-italic.woff2);unicode-range:U+0000-00FF,U+2010-2044}
+@font-face{font-family:TPN;font-style:italic;font-weight:600;src:url(art/barlow-condensed-latin-ext-600-italic.woff2);unicode-range:U+0100-02FF}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#03060f;overflow:hidden}
+#s{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;background:#03060f url(art/studio.jpg) center/cover;color:#fff;font:italic 600 44px/1.15 TPN,"Arial Narrow",sans-serif;overflow:hidden}
+#logo{position:absolute;left:50%;top:50%;width:1380px;transform:translate(-50%,-50%);animation:land 1.6s cubic-bezier(.16,1,.3,1) both,aside .8s cubic-bezier(.6,0,.2,1) 3.2s forwards}
+@keyframes land{from{transform:translate(-50%,-50%) scale(1.14);opacity:0}}
+@keyframes aside{to{left:505px;top:500px;width:840px}}
+#panel{position:absolute;left:985px;top:236px;width:935px;animation:in .7s cubic-bezier(.2,.9,.3,1) 3.5s both}
+@keyframes in{from{transform:translateX(1000px)}}
+#kick{display:inline-block;background:#e1121b;font-weight:800;font-size:58px;line-height:1;padding:14px 46px 16px 40px;clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%)}
+#next{background:linear-gradient(#1b46b4,#0a1c5c);border-top:5px solid #dfe6f2;border-bottom:5px solid #dfe6f2;padding:38px 70px 44px 48px;margin-top:-2px;font-weight:800;font-size:132px;line-height:.95;text-wrap:balance;overflow-wrap:anywhere}
+#later{list-style:none;padding:30px 0 0 48px}
+#later li{display:flex;gap:32px;padding:7px 0;text-shadow:0 2px 10px #000a}
+#later b{font-weight:600;width:186px;color:#a9c4ff;white-space:nowrap}
+#bars{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;background:#03060f}
+#bars i{flex:1;transform:scaleX(0);transform-origin:0 0}
+</style></head>
+<body><div id="s">
+<img id="logo" src="art/logo.png" alt="The Puppet Network">
+<div id="panel"><div id="kick">UP NEXT</div><div id="next"></div><ul id="later"></ul></div>
+<div id="bars"><i style="background:#ffd400"></i><i style="background:#00e0ff"></i><i style="background:#5ae800"></i><i style="background:#f31bff"></i><i style="background:#f30b18"></i><i style="background:#1240f0"></i></div>
+</div>
+<audio id="a"></audio>
+<script>
+const $=i=>document.getElementById(i),s=$('s');
+(onresize=()=>{const k=Math.min(innerWidth/1920,innerHeight/1080);s.style.transform=`scale(${k})`})();
+function show(d){
+  const n=$('next');n.textContent=d.next;
+  for(let z=132;z>54&&n.offsetHeight>400;z-=6)n.style.fontSize=z+'px';
+  $('later').replaceChildren(...(d.later||[]).map(x=>{const l=document.createElement('li'),b=document.createElement('b');
+    b.textContent=new Date(x.at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});l.append(b,x.title);return l}));
+  // the six color bars fill as the next show gets closer
+  const bars=[...document.querySelectorAll('#bars i')],t0=Date.now(),len=Math.max(1000,d.starts-t0);
+  (function go(){const p=Math.min(1,(Date.now()-t0)/len)*6;bars.forEach((b,i)=>b.style.transform=`scaleX(${Math.max(0,Math.min(1,p-i))})`);if(p<6)requestAnimationFrame(go)})();
+}
+// now.js is written by tpn_switcher.lua just before this screen goes on air
+const sound=n=>{$('a').src='jingle-'+n+'.mp3';$('a').play().catch(()=>{})};
+// the show's own theme, faded out just before the show starts; the network jingle if it can't play
+const theme=d=>{const a=$('a');a.onerror=()=>{a.onerror=null;sound(d.jingle||1)};a.src=d.theme;a.play().catch(()=>{});
+  setInterval(()=>{const left=d.starts-Date.now();if(left<900)a.volume=Math.max(0,Math.min(1,left/900))},40)};
+const j=document.createElement('script');j.src='now.js?'+Date.now();
+j.onload=()=>{window.TPN.theme?theme(window.TPN):sound(window.TPN.jingle||1);document.fonts.ready.then(()=>show(window.TPN))};
+j.onerror=()=>{sound(1);$('panel').style.display='none';$('logo').style.animationName='land'};
+document.body.append(j);
+</script></body></html>

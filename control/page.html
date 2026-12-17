@@ -62,6 +62,10 @@ main{padding:26px var(--gap) 40px}
 .red{background:var(--red)}.red:hover{background:#f0202b}
 #songs{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:18px 30px}#songs:empty{display:none}#songs{max-height:620px;overflow-y:auto;padding-right:10px;scrollbar-color:#fff6 #0000}
 #songs b{font:italic 800 22px/1.1 BC,"Arial Narrow",sans-serif;display:block}#songs span{color:var(--ice);font-size:15px}#songs audio{display:block;width:100%;height:38px;margin-top:8px}
+#themes{padding:30px var(--gap) 34px}#themes .head{align-items:center}#themes p{color:var(--ice);max-width:70ch;margin-top:8px}
+.theme{display:grid;grid-template-columns:minmax(150px,1fr) repeat(3,minmax(0,1.5fr)) auto;gap:10px 20px;align-items:center;border-top:1px solid #ffffff26;padding:12px 0}
+.theme h3{font-size:25px}.theme audio{display:block;width:100%;height:36px}.take{display:grid;gap:7px}.take button{width:100%}.take.on button{background:var(--go);color:#071f00}
+@media(max-width:980px){.theme{grid-template-columns:1fr}}
 /* the PC */
 #pc{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep);padding:22px var(--gap);gap:22px 36px}
 #pc h3{font-size:22px;margin-bottom:6px}#pc p{color:var(--ice)}
@@ -92,10 +96,11 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
 </main>
 <section id="extra">
   <div id="adbox"><h2>Commercials</h2><p id="adsay"></p><ol id="adlist"></ol><div class="row"><button id="adopen">Open the commercials folder</button></div>
-    <div id="reload" hidden><p>One last step to load the newest schedule, commercials and AIM TV: in OBS TPN, open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, then click the round arrow under the list.</p><button id="reloaded">Done</button></div>
+    <div id="reload" hidden><p>One last step to load the newest schedule, commercials, theme songs and AIM TV: in OBS TPN, open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, then click the round arrow under the list.</p><button id="reloaded">Done</button></div>
     <div id="relist" class="note" hidden><p>Your lineup in OBS doesn't have TPN News yet. Copy the new one, then in OBS TPN open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, and paste it over everything in the <b>Lineup</b> box.</p><div class="row"><button id="copylist">Copy the new lineup</button><button id="keeplist">Keep mine</button></div></div></div>
   <div id="musicbox"><h2>AIM TV</h2><p id="msay"></p><div class="row"><a id="watch" class="btn" href="/aimtv/show/" target="_blank" rel="noopener">Watch it here</a><button id="mgo" class="red">Make more songs</button><button id="mstop" hidden>Stop</button></div><ol id="songs"></ol></div>
 </section>
+<section id="themes"><div class="head"><div><h2>Theme songs</h2><p id="tsay"></p></div><button id="tgo" class="red">Make the theme songs</button></div><div id="tlist"></div></section>
 <section id="pc">
   <div><h3>Graphics card memory</h3><div class="meter" id="gm"><i></i></div><p id="gt">Checking</p></div>
   <div><h3>OBS TPN</h3><p id="ot">Checking</p></div>
@@ -146,6 +151,13 @@ function draw(){
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
   for(const s of S.shows){const r=rowFor(s);r.className='show '+s.state;txt(r.querySelector('.st'),s.busy?'Updating':WORD[s.state]);txt(r.querySelector('.more'),details(s));
     const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.new').hidden=!s.update||!!s.busy}
+  const th=S.themes,busyM=S.music.state=='working'||S.music.state=='stopping',any=th.shows.some(x=>x.takes.length);
+  txt($('#tsay'),any?'Pick one for each show. It plays on the Up Next screen before that show. Nothing changes until you pick.':'One theme for every show, three versions each, made on your graphics card for free. Nothing goes on the air until you pick it.');
+  $('#tgo').hidden=!th.left||!S.music.here;$('#tgo').disabled=busyM;txt($('#tgo'),busyM?'The music maker is busy':any?`Make the ${th.left} that's missing`.replace(/the (\d+) that's/,(m,n)=>n==1?m:`the ${n} that are`):'Make the theme songs');
+  const ts=JSON.stringify(th.shows)+busyM;if($('#tlist').dataset.s!==ts&&![...document.querySelectorAll('#tlist audio')].some(a=>!a.paused)){$('#tlist').dataset.s=ts;$('#tlist').replaceChildren(...(any?th.shows.filter(x=>x.takes.length):[]).map(x=>{
+    const d=document.createElement('div'),h=document.createElement('h3');d.className='theme';h.textContent=x.name;d.append(h);
+    for(let i=0;i<3;i++){const t=x.takes[i],k=document.createElement('div');k.className='take';if(t){const a=document.createElement('audio'),b=document.createElement('button');k.classList.toggle('on',t.id==x.pick);a.controls=true;a.preload='none';a.src=`/themes/${t.id}.mp3?${t.at}`;a.setAttribute('aria-label',`${x.name}, version ${i+1}`);a.onplay=()=>document.querySelectorAll('audio').forEach(o=>o!==a&&o.pause());b.textContent=t.id==x.pick?'Playing on TPN':'Use this one';b.onclick=()=>{document.querySelectorAll('audio').forEach(o=>o.pause());press({do:'theme_pick',id:t.id})};k.append(a,b)}d.append(k)}
+    const r=document.createElement('button');r.textContent='Try new ones';r.title='Replaces the versions you haven\u2019t picked';r.disabled=busyM;r.onclick=()=>{document.querySelectorAll('audio').forEach(o=>o.pause());press({do:'theme_again',scene:x.scene})};d.append(r);return d}))}
   const g=S.gpu;if(g){const p=g[0]/g[1];$('#gm i').style.width=p*100+'%';$('#gm').classList.toggle('hot',p>.92);txt($('#gt'),`${(g[0]/1024).toFixed(1)} of ${(g[1]/1024).toFixed(0)} GB, ${g[2]}% busy`)}else txt($('#gt'),'Can\u2019t read the graphics card.');
   txt($('#ot'),S.obs=='tpn'?'Open. Check its Start Streaming button to see if it\u2019s live.':S.obs=='other'?'Closed. Another OBS is open, and TPN won\u2019t touch it.':'Closed.');
   const al=S.ads,as=$('#adsay');txt(as,al.length?`${al.length==1?'This one plays':'These '+al.length+' take turns,'} right before the next show comes on.`:'Nothing in the folder yet. Put your videos in it (MP4 is best) and they play between shows, taking turns.');
@@ -166,7 +178,7 @@ $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
 const LINEUP='AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10';
 $('#copylist').onclick=async()=>{try{await navigator.clipboard.writeText(LINEUP);say('Copied. Paste it into the Lineup box in OBS.')}catch(e){$('#report textarea').value=LINEUP;$('#report').hidden=false;$('#report textarea').select()}};$('#keeplist').onclick=()=>press({do:'lineup_ok'});
-$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
+$('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
 $('#report button').onclick=()=>$('#report').hidden=true;

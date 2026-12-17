@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -817,7 +817,7 @@ def stop_music():
         kill(p.pid)
 
 
-def make_music():
+def make_music(themes_only=False):
     if music["state"] in ("working", "stopping"):
         return
     if not aim["catalog"]:
@@ -863,6 +863,15 @@ def make_music():
             if "failed" in m: result["why"] = m["failed"]
             if "skipped" in m: note(f"The music maker skipped {m['skipped']}: {m['why']}")
             if m.get("done"): result["ok"] = True
+        sound = {"HF_HOME": os.path.join(MUSIC, "models"), "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "GRADIO_ANALYTICS_ENABLED": "False", "ACESTEP_DISABLE_TQDM": "1"}
+        if themes_only:
+            say_music("Loading the music maker")
+            job([py, os.path.join(AIM, "show", "make_songs.py"), os.path.join(HERE, "themes.json"), themes.folder()], code, sound, book, hear, music_proc)
+            if result.get("ok"):
+                say_music("The theme songs are ready. Pick your favorites below", "done"); note("The theme songs are ready to pick.")
+            else:
+                say_music((result.get("why") or "The music maker stopped early.") + " Press Copy problem report and send it to Claude.", "failed")
+            return
         # the VJs first: they're quick, and they use Weather's voice maker
         spot = find_weather()
         if spot and os.path.exists(spot[1]):
@@ -871,8 +880,7 @@ def make_music():
             if not result.get("ok"): note("The VJ intros didn't all record. " + result.get("why", ""))
             result.clear()
         say_music("Loading the music maker")
-        job([py, os.path.join(AIM, "show", "make_songs.py"), catalog, SONGS], code,
-            {"HF_HOME": os.path.join(MUSIC, "models"), "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "GRADIO_ANALYTICS_ENABLED": "False", "ACESTEP_DISABLE_TQDM": "1"}, book, hear, music_proc)
+        job([py, os.path.join(AIM, "show", "make_songs.py"), catalog, SONGS], code, sound, book, hear, music_proc)
         if result.get("ok"):
             say_music("All the songs and VJ intros are ready", "done"); note("The new songs are ready. AIM TV adds them by itself.")
         else:
@@ -1110,6 +1118,7 @@ def act(body):
     elif what == "stop_all": background(all_off)
     elif what == "music": background(make_music)
     elif what == "music_stop": stop_music()
+    elif str(what).startswith("theme"): return themes.act(body)
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
     elif what == "lineup_ok": run["mylist"] = run["mynews"] = True; machine["lineup"] = ""; save_state()
@@ -1138,7 +1147,7 @@ def picture():
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": tpn_news["state"] if s is TPNN else "", "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
@@ -1156,6 +1165,10 @@ def report():
     lines += ["", f"== music: {music}", f"   songs={[(x['title'], x.get('took')) for x in songs()]}"] + ["   " + x[:300] for x in tail(os.path.join(LOGS, "music.txt"), 40)]
     lines += ["", f"== commercials: {ad_list()} switcher={machine['switcher']}", "", "== control center"] + ["   " + x[:220] for x in tail(os.path.join(LOGS, "control.txt"), 30)]
     return "\n".join(lines).replace(HOME, "~")
+
+
+import themes                  # the shows' theme songs (themes.py)
+themes.core = sys.modules[__name__]
 
 
 # ---------------------------------------------------------------- the page
@@ -1190,6 +1203,8 @@ class Page(http.server.BaseHTTPRequestHandler):
         if m: return self.song(os.path.join(SONGS, m[1]))
         m = re.fullmatch(r"/intros/([\w-]+\.mp3)", path)
         if m: return self.song(os.path.join(INTROS, m[1]))
+        m = re.fullmatch(r"/themes/([\w-]+\.mp3)", path)
+        if m: return self.song(os.path.join(themes.folder(), m[1]))
         if path == "/aimtv": path = "/aimtv/"
         if path in ("/aimtv/", "/aimtv/show"):
             self.send_response(302); self.send_header("Location", "/aimtv/show/"); self.send_header("Content-Length", "0"); return self.end_headers()
@@ -1268,7 +1283,7 @@ def main():
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)
-    background(new_switcher); background(get_show); background(get_news)
+    background(new_switcher); background(themes.place); background(get_show); background(get_news)
     for d in ("C:\\", "D:\\") if WIN else ("/",):
         background(look_at_drive, d)
     background(find_shows); background(look_at_pc); background(watch); background(check_updates)
