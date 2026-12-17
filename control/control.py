@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.6.2"
+VERSION = "1.7.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -167,19 +167,30 @@ SHOWS = [
     Show("foiled", "FOILED!", 8011, lambda: own_folder(BY["foiled"]), None, ()),
 ]
 OWN = {"news": ("tpn-news", "TPN-news", "newsroom/server.py"), "foiled": ("tpn-foiled", "TPN-Foiled", "show/server.py")}     # folder, GitHub repo, main file
+def at_home(s):
+    s.home, s.source, s.main = os.path.join(HOME, OWN[s.id][0]), f"https://raw.githubusercontent.com/tinymana/{OWN[s.id][1]}/main/", OWN[s.id][2]
+    s.args = ["-m", s.main[:-3].replace("/", ".")]
 for s in SHOWS:
     if s.id in OWN:
-        s.home, s.source, s.main = os.path.join(HOME, OWN[s.id][0]), f"https://raw.githubusercontent.com/tinymana/{OWN[s.id][1]}/main/", OWN[s.id][2]
-        s.args = ["-m", s.main[:-3].replace("/", ".")]
+        at_home(s)
 NEWS_DIR = os.path.join(HOME, "redacted")
 NEWS = Show("newsroom", "REDACTED newsroom", 8010, find_newsroom, None, ())
 NEWS.args, NEWS.check = ["-m", "newsroom.start"], "/api/state"
 ALL = SHOWS + [NEWS]
 BY = {s.id: s for s in ALL}
 
-run = {"on": False, "smart": True, "golive": True, "newsroom": False, "mylist": False, "mynews": False, "myfoiled": False}
+
+def own_show(id, name, port, repo, main):
+    """Adds a show that schedule.json brought in."""
+    s = Show(id, name, port, lambda: own_folder(s), None, ())
+    OWN[id] = (repo.lower(), repo, main); at_home(s); s.found = bool(s.find())
+    BY[id] = s; SHOWS.append(s); ALL.insert(len(ALL) - 1, s)
+    return s
+
+
+run = {"on": False, "smart": True, "golive": True, "newsroom": False}
 steps = []                  # what the big button is doing right now
-machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": "", "lineup": ""}
+machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
 
 
@@ -311,10 +322,10 @@ def look_at_pc():
             machine["obs"] = obs_open()
             m = re.match(r"\s*(\d+),\s*(\d+),\s*(\d+)", command(["nvidia-smi", "--query-gpu=memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"]))
             machine["gpu"] = [int(x) for x in m.groups()] if m else None
-            l = obs_lineup()
+            schedule.look()
+            l = schedule.lineup() or obs_lineup()
             if l:
                 lineup[:] = l
-            machine["lineup"] = "old" if l and any(not run[k] and not any(x[0].lower() == scene for x in l) for k, scene in (("mylist", "aim tv"), ("mynews", "news"), ("myfoiled", "foiled"))) else ""
         except Exception as e:
             log("PC check:", e)
         time.sleep(8)
@@ -1122,7 +1133,6 @@ def act(body):
     elif str(what).startswith("scores"): return scores.act(body)
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
-    elif what == "lineup_ok": run["mylist"] = run["mynews"] = run["myfoiled"] = True; machine["lineup"] = ""; save_state()
     elif s is NEWS and what == "start": run["newsroom"] = True; save_state(); s.problem = ""; s.fails.clear(); s.retry_at = 0.0; background(start_newsroom)
     elif s is NEWS and what == "stop": run["newsroom"] = False; save_state(); background(stop, s)
     elif s is NEWS and what == "restart": background(restart, s)
@@ -1170,7 +1180,8 @@ def report():
 
 import themes                  # the shows' theme songs (themes.py)
 import scores                  # the key for the sports scores (scores.py)
-themes.core = scores.core = sys.modules[__name__]
+import schedule                # what airs when (schedule.py)
+themes.core = scores.core = schedule.core = sys.modules[__name__]
 
 
 # ---------------------------------------------------------------- the page
@@ -1281,11 +1292,11 @@ def main():
     background(server.serve_forever)
     rows = connections()
     machine["obs"] = obs_open()
-    if run["on"] and machine["obs"] != "tpn" and not any(w and p in (8004, 8005, 8006, 8007, 8011) for p, _, _, w in rows):
+    if run["on"] and machine["obs"] != "tpn" and not any(w and p in {s.port for s in SHOWS} for p, _, _, w in rows):
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)
-    background(new_switcher); background(themes.place); background(scores.check); background(get_show)
+    background(new_switcher); background(schedule.keep); background(themes.place); background(scores.check); background(get_show)
     for s in SHOWS:
         if s.id in OWN:
             background(get_folder, s)

@@ -1,8 +1,11 @@
-{
+(async () => {
   const cfg = window.TPN, $ = id => document.getElementById(id)
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e }
   const clock = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', '')
   const picture = (id, alt) => { const i = el('img'); i.src = 'img/' + id + '.webp'; i.alt = alt; i.width = 1100; i.height = 620; i.loading = 'lazy'; return i }
+
+  // what airs when: the same file the streaming PC follows. The lineup in config.js is only the spare
+  try { cfg.lineup = dayPlan(await (await fetch('schedule.json', { cache: 'no-cache' })).json(), cfg) } catch (e) { console.warn(e) }
 
   // the guide
   const drawGuide = () => {
@@ -61,4 +64,4 @@
   const a = $('a'), b = $('jingle'), set = on => { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Stop' : 'Hear the jingle' }
   b.onclick = () => { if (a.paused) { a.currentTime = 0; a.play().then(() => set(true), () => set(false)) } else { a.pause(); set(false) } }
   a.onended = () => set(false)
-}
+})()

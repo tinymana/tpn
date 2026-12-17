@@ -21,4 +21,21 @@ function programs(from, hours, cfg) {
   for (let t = from; t < stop; t = list.at(-1).end) list.push(programAt(t, cfg))
   return list
 }
-if (typeof module !== 'undefined') module.exports = { programAt, programs }
+// The day from schedule.json as a lineup. A show that isn't ready, or that config.js doesn't describe yet, leaves its time to its stand-in.
+const showId = scene => scene.toLowerCase().replace(/[^a-z0-9]/g, '')
+function dayPlan(d, cfg) {
+  const at = t => +t.slice(0, 2) * 60 + +t.slice(3), out = [], can = s => d.shows[s].ready && cfg.shows[showId(s)]
+  d.day.forEach(([t, scene, stand], i) => {
+    let left = (d.day[i + 1] ? at(d.day[i + 1][0]) : 1440) - at(t)
+    const list = can(scene) || !stand ? [[scene, left]] : stand.map(x => typeof x == 'string' ? [x, left] : x)
+    for (const [s, m] of [...list, [list.at(-1)[0], left]]) {
+      const n = Math.min(m, left), id = showId(s)
+      if (n <= 0) break
+      if (out.length && out.at(-1)[0] === id) out.at(-1)[1] += n; else out.push([id, n])
+      left -= n
+    }
+  })
+  if (!out.length || out.some(([id, n]) => !cfg.shows[id] || !(n > 0)) || out.reduce((a, x) => a + x[1], 0) !== 1440) throw Error('schedule.json')
+  return out
+}
+if (typeof module !== 'undefined') module.exports = { programAt, programs, dayPlan }

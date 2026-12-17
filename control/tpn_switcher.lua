@@ -10,10 +10,12 @@
   airs at the same times every day. If OBS restarts, the right show comes back.
 ]]
 local obs = obslua
+local SCRIPT = "1.7"      -- raise this with every change here, so the Control Center knows which one OBS is running
 
 -- settings (edited in the Scripts window)
 local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
 local test_mode = false
+local follow, followed = true, ""     -- the schedule the TPN Control Center keeps in schedule.txt
 
 -- what is happening now
 local slot_ends = 0       -- when the show on air is due to finish
@@ -51,10 +53,29 @@ local function read_lineup(text)
       local title, mins = part[2], tonumber(part[3])
       if #part == 2 and tonumber(title) then title, mins = nil, tonumber(title) end
       if title == nil or title == "" then title = part[1] end
-      list[#list + 1] = { scene = part[1], title = title, mins = mins and math.max(1, math.floor(mins)), once = (part[4] or ""):lower() == "once" }
+      list[#list + 1] = { scene = part[1], title = title, mins = mins and math.max(1, math.floor(mins)), once = (part[4] or ""):lower() == "once",
+        page = (part[4] or ""):match("^page=(http://127%.0%.0%.1:%d+/%S*)$") }
     end
   end
   return list
+end
+
+-- The Control Center writes the day beside this script. A change starts after the show that's on now.
+-- Signing schedule-on.txt tells it that OBS is really following along.
+local function follow_schedule()
+  if not follow or test_mode then return end
+  local f = io.open(script_path() .. "schedule.txt", "r")
+  if not f then return end
+  local text = f:read("*a")
+  f:close()
+  if text ~= followed then
+    local list = read_lineup(text)
+    if #list == 0 then return end
+    shows, followed, warned = list, text, {}
+    obs.script_log(obs.LOG_INFO, "Following the TPN schedule")
+  end
+  local s = io.open(script_path() .. "schedule-on.txt", "w")
+  if s then s:write(SCRIPT); s:close() end
 end
 
 -- The slot that contains time t: which show, its start and end, and its name
@@ -261,7 +282,7 @@ end
 local PAGES = { ["AIM TV"] = "http://127.0.0.1:8020/aimtv/show/", ["News"] = "http://127.0.0.1:8007/studio/?obs", ["Foiled"] = "http://127.0.0.1:8011/studio/?obs" }
 local function make_missing_scene()
   for _, s in ipairs(shows) do
-    local url = PAGES[s.scene]
+    local url = s.page or PAGES[s.scene]
     if url and not scene_exists(s.scene) then
       local o = obs.obs_data_create()
       obs.obs_data_set_string(o, "url", url)
@@ -340,8 +361,9 @@ local function start_show(show, now)
 end
 
 local function tick()
-  if #shows == 0 then return end
   local now = os.time()
+  if now % 30 == 0 or now >= slot_ends then follow_schedule() end
+  if #shows == 0 then return end
 
   if ad then
     if current_scene() ~= AD_SCENE then ad = nil return end     -- someone changed the scene by hand
@@ -414,7 +436,8 @@ end
 function script_description()
   return [[<h2>TPN Switcher</h2>
 <p>Changes shows on the clock, with the Up Next screen in between.</p>
-<p>One show per line, in order from midnight. The list repeats to fill the day.<br>
+<p>It follows the TPN schedule by itself. To run your own list for a while, untick that and use the Lineup box.<br>
+One show per line, in order from midnight. The list repeats to fill the day.<br>
 Write <b>Scene name | Title viewers see | Minutes</b>. The scene name must match OBS exactly.<br>
 Add <b>| once</b> to a line to play it only at the start of the day, like the overnight show.<br>
 Lineup changes start after the show that's on now.</p>]]
@@ -422,6 +445,7 @@ end
 
 function script_properties()
   local p = obs.obs_properties_create()
+  obs.obs_properties_add_bool(p, "follow", "Follow the TPN schedule (the Lineup box is only used when this is off)")
   obs.obs_properties_add_text(p, "lineup", "Lineup", obs.OBS_TEXT_MULTILINE)
   obs.obs_properties_add_int(p, "block", "Minutes, if a line has none", 1, 1440, 1)
   obs.obs_properties_add_text(p, "bumper", "Up Next scene", obs.OBS_TEXT_DEFAULT)
@@ -437,6 +461,7 @@ function script_properties()
 end
 
 function script_defaults(s)
+  obs.obs_data_set_default_bool(s, "follow", true)
   obs.obs_data_set_default_string(s, "lineup", DEFAULT)
   obs.obs_data_set_default_int(s, "block", 120)
   obs.obs_data_set_default_string(s, "bumper", "Up Next")
@@ -452,6 +477,7 @@ function script_update(s)
   local t = obs.obs_data_get_bool(s, "test")
   if t ~= test_mode then test_mode = t; slot_ends = 0 end
   shows = read_lineup(obs.obs_data_get_string(s, "lineup"))
+  follow, followed = obs.obs_data_get_bool(s, "follow"), ""
   block = math.max(1, obs.obs_data_get_int(s, "block"))
   bumper = trim(obs.obs_data_get_string(s, "bumper"))
   bumper_secs = obs.obs_data_get_int(s, "bumper_secs")
@@ -460,6 +486,7 @@ function script_update(s)
   ad_dir = trim(obs.obs_data_get_string(s, "ad_dir")):gsub("[/\\]+$", "")
   hold = obs.obs_data_get_bool(s, "hold")
   warned = {}
+  follow_schedule()
 end
 
 function print_schedule()

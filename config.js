@@ -9,8 +9,7 @@ window.TPN = {
   // The streaming PC's time zone. The lineup starts at midnight there and repeats all day.
   zone: 'America/Los_Angeles',
 
-  // Same order and minutes as the Lineup box in the OBS switcher. Change both together.
-  // "once" plays only at the start of the day: the overnight show.
+  // Only used if schedule.json can't be read. Change the real schedule there.
   lineup: [
     ['aimtv', 360, 'once'],
     ['redacted', 50], ['weather', 10],

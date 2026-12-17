@@ -9,11 +9,28 @@ Plain HTML, CSS and JavaScript on GitHub Pages. Nothing to build: push to `main`
 Everything is in `config.js`.
 
 - **Going live:** change `live: false` to `live: true`. The top picture becomes the YouTube player and the guide shows what's on now.
-- **The lineup:** same shows, order and minutes as the Lineup box in the OBS switcher. Change both together.
-- **A new show:** add it to `shows`, put a 1100 x 620 picture in `img/` with the same name (`news.webp`), then add it to `lineup`.
-- **Leaving a show out:** take it out of `lineup`. Its card and cast disappear too.
+- **The schedule:** it's all in `schedule.json`. See [The schedule](#the-schedule).
+- **A new show:** add it to `shows`, put a 1100 x 620 picture in `img/` with the same name (`news.webp`), then mark it ready in `schedule.json`.
+- **Leaving a show out:** set `"ready": false` in `schedule.json`. Its stand-ins play, and its card and cast disappear.
 
-`guide.js` works out what's on. It follows the same rules as the switcher: the lineup starts at midnight on the streaming PC and repeats.
+## The schedule
+
+`schedule.json` is the only place the schedule is kept. The website reads it, and the Control Center on the streaming PC picks up changes within about ten minutes and hands them to the OBS script. Nobody pastes a lineup into OBS any more, and `DEFAULT_LINEUP` (control.py), `DEFAULT` (tpn_switcher.lua) and `lineup` (config.js) are only spares: don't edit them for schedule changes.
+
+- `day`: `["start time", "OBS scene name", [stand-ins]]`, Pacific time. Each entry runs until the next one starts.
+- `shows`: the scene name, title and whether it's `ready`. While it isn't, the stand-ins fill its time.
+
+The plan is to refresh it every three months.
+
+### When a new show is finished
+
+1. Push the show's own repo with a `files.json`, like TPN-news and TPN-Foiled.
+2. Describe it in `config.js` (`shows` and `cast`) and add its pictures to `img/` and `img/cast/`.
+3. In `schedule.json`, give it `"repo"`, `"main"`, `"port"` (8012 to 8099, not 8020) and `"page"`, like `Psychic`, and set `"ready": true`.
+
+That's all. The PC installs it, starts its server 12 minutes ahead, makes its OBS scene and puts it in its hours. There's no need to change control.py, page.html or the OBS script.
+
+`guide.js` works out what's on.
 
 ## Control Center (`control/`)
 
@@ -21,7 +38,7 @@ A one-button start page for the streaming PC. Install or update it in PowerShell
 
     irm https://www.thepuppet.network/control/install.ps1 | iex
 
-`control.py` runs on the PC at http://127.0.0.1:8020 and serves `page.html`. It starts the Weather, Church and Omar voice servers when the schedule needs them, restarts them if they stop, and opens OBS with the TPN profile. It reads the lineup from OBS. After any change, run `control/build.sh` and push.
+`control.py` runs on the PC at http://127.0.0.1:8020 and serves `page.html`. It starts the Weather, Church and Omar voice servers when the schedule needs them, restarts them if they stop, and opens OBS with the TPN profile. It follows `schedule.json`. After any change, run `control/build.sh` and push.
 
 It also:
 - plays commercials: any videos in `Videos\TPN Commercials` take turns between shows (`tpn_switcher.lua` does the switching)
@@ -32,8 +49,8 @@ It also:
 - makes a theme song for each show (`themes.json`, `themes.py`) and plays the one that's been picked on the Up Next screen. A theme is matched to its show by the OBS scene name
 - keeps the sports scores key (`scores.py`)
 
-### Adding a show
+### For show builders
 
-Scene names the theme songs already expect: `Sports` (TPN Sports), `History` (History Unearthed), `Psychic` (Deh Card Don't Lie, port 8012), `Goldberg` (Goldberg's Billions). Use these in the lineup, or change `scene` in `themes.json` to match.
+Scene names are in `schedule.json`. Theme songs (`control/themes.json`) are matched to them.
 
 **Sports scores key:** the person pastes their TheSportsDB key (the $9 plan) into the Control Center. It's saved on the PC in `%USERPROFILE%\tpn-control\keys.json` as `{"sportsdb": "..."}`. Read it from there; never ask for it in chat, log it or put it in a repo. v1 takes the key in the address; v2 (live scores) takes it in the `X-API-KEY` header. Don't show team logos or game footage.
