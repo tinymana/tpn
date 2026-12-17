@@ -54,7 +54,7 @@ local function read_lineup(text)
       if #part == 2 and tonumber(title) then title, mins = nil, tonumber(title) end
       if title == nil or title == "" then title = part[1] end
       list[#list + 1] = { scene = part[1], title = title, mins = mins and math.max(1, math.floor(mins)), once = (part[4] or ""):lower() == "once",
-        page = (part[4] or ""):match("^page=(http://127%.0%.0%.1:%d+/%S*)$") }
+        page = (part[4] or ""):match("^page=(http://127%.0%.0%.1:%d+/%S*)$") or (part[4] or ""):match("^page=(https://www%.watchredacted%.com/%S*)$") }
     end
   end
   return list
@@ -306,6 +306,33 @@ local function make_missing_scene()
   return false
 end
 
+-- REDACTED plays from this PC while its newsroom is running, so new scenes air at once, and from its website when it isn't.
+-- The address in its scene is changed only while the scene is off the air.
+local function right_page()
+  for _, s in ipairs(shows) do
+    if s.scene == "REDACTED" and s.page and s.scene ~= current_scene() and not preloaded and scene_exists(s.scene) then
+      local src = obs.obs_get_source_by_name(s.scene)
+      local items = obs.obs_scene_enum_items(obs.obs_scene_from_source(src))
+      for _, item in ipairs(items or {}) do
+        local x = obs.obs_sceneitem_get_source(item)
+        if obs.obs_source_get_unversioned_id(x) == "browser_source" then
+          local set = obs.obs_source_get_settings(x)
+          local url = obs.obs_data_get_string(set, "url") or ""
+          if url ~= s.page and (url:find("watchredacted.com/broadcast", 1, true) or url:find("127.0.0.1:8010/broadcast", 1, true) or url:find("localhost:8010/broadcast", 1, true)) then
+            obs.obs_data_set_string(set, "url", s.page)
+            obs.obs_source_update(x, set)
+            say("REDACTED plays from " .. (s.page:find("127.0.0.1", 1, true) and "this PC" or "its website"))
+          end
+          obs.obs_data_release(set)
+        end
+      end
+      if items then obs.sceneitem_list_release(items) end
+      obs.obs_source_release(src)
+      return
+    end
+  end
+end
+
 local function start_ad(show, now)
   if not ads_on or not ads_ready or now < ads_ready + 3 or not scene_exists(AD_SCENE) then return false end
   local file = next_ad()
@@ -398,7 +425,7 @@ local function tick()
       if show.scene ~= here then break end
     end
   elseif now < slot_ends then
-    if now % 10 == 0 and slot_ends - now > 5 and not make_missing_scene() then get_ads_ready(now) end
+    if now % 10 == 0 and slot_ends - now > 5 and not make_missing_scene() then right_page() get_ads_ready(now) end
     return
   else
     if hold then return end

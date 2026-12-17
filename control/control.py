@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.7.3"
+VERSION = "1.8.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -113,7 +113,8 @@ def find_newsroom():
             data = f.read().strip() or data
     except OSError:
         pass
-    return d, os.path.join(d, WEATHER_PY), {"REDACTED_HOME": data, "REDACTED_NO_BROWSER": "1"}
+    w = find_weather()                        # its Python records Walter and Vivian, free
+    return d, os.path.join(d, WEATHER_PY), {"REDACTED_HOME": data, "REDACTED_NO_BROWSER": "1", **({"TPN_VOICE_PY": w[1]} if w else {})}
 
 
 class Show:
@@ -188,7 +189,7 @@ def own_show(id, name, port, repo, main):
     return s
 
 
-run = {"on": False, "smart": True, "golive": True, "newsroom": False}
+run = {"on": False, "smart": True, "golive": True, "newsroom": True, "newsroom_auto": True}       # the newsroom runs unless somebody presses Stop
 steps = []                  # what the big button is doing right now
 machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
@@ -197,7 +198,9 @@ mine = {}                   # ports this program used for its own check-ups -> w
 def load_state():
     try:
         with open(STATE, encoding="utf-8") as f:
-            run.update({k: bool(v) for k, v in json.load(f).items() if k in run})
+            d = json.load(f)
+        if "newsroom_auto" not in d: d.pop("newsroom", None)          # before 1.8 it stayed off until Start was pressed
+        run.update({k: bool(v) for k, v in d.items() if k in run})
     except (OSError, ValueError):
         pass
 
@@ -580,7 +583,8 @@ def watch_once():
             if s.want:
                 if not s.pid and not s.alive():
                     if now >= s.retry_at:
-                        start(s)
+                        if s is NEWS: s.retry_at = now + 1800; background(start_newsroom)
+                        else: start(s)
                 elif s.pid and s.answered and now - s.answered > HUNG:
                     note(f"{s.name} stopped answering. Restarting it."); restart(s)
                 elif s.alive() and not s.pid and now - s.started > LOAD_LIMIT:
@@ -943,13 +947,13 @@ def start_newsroom():
         return
     with s.lock:
         if find_newsroom():
-            return start(s)
+            newest_newsroom(); return start(s)
         book, olds = os.path.join(LOGS, "newsroom-setup.txt"), ["D:\\redacted", "D:\\REDACTED"] if WIN else OLD_NEWS
 
         s.problem = ""
 
         def fail(why):
-            s.problem = why; run["newsroom"] = False; save_state()
+            s.problem = why; s.retry_at = time.time() + 1800           # it tries again by itself
         try:
             uv, git = find_uv(), find_git()
             if not uv: return fail("The installer that came with Weather (uv) isn't on this PC. Send Claude a problem report.")
@@ -990,6 +994,48 @@ def start_newsroom():
             log("newsroom:", repr(e)); fail(f"Something went wrong: {e}")
         finally:
             s.busy = ""
+
+
+def newsroom_git(*a, timeout=240):
+    """Git in the newsroom's folder, never stopping to ask anything. Returns (worked, what it said)."""
+    g = find_git()
+    if not g: return False, "no git"
+    try:
+        r = subprocess.run([g, "-C", NEWS_DIR, "-c", "user.name=REDACTED newsroom", "-c", "user.email=newsroom@watchredacted.com", *a], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}, **QUIET)
+        return r.returncode == 0, (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e: return False, repr(e)
+
+
+def newsroom_behind():
+    """Whether GitHub has newer newsroom programs than this PC. Scenes and counters don't count."""
+    ok, _ = newsroom_git("fetch", "-q", "origin", "main")
+    ok, said = newsroom_git("diff", "--name-only", "HEAD...origin/main") if ok else (False, "")
+    return ok and any(re.match(r"(?:newsroom|tools|broadcast|assets)/|requirements", x) for x in said.splitlines())
+
+
+def newest_newsroom():
+    """Brings in the newest programs and keeps the scenes made here. If the two can't be joined, everything stays as it was."""
+    if not os.path.isdir(os.path.join(NEWS_DIR, ".git")) or not newsroom_behind(): return False
+    ok, said = newsroom_git("pull", "--rebase", "--autostash", "-X", "theirs", "origin", "main")
+    if not ok: newsroom_git("rebase", "--abort"); log("newsroom update:", said[-300:])
+    else: log("newsroom: updated"); note("REDACTED's newsroom has a new version.")
+    return ok
+
+
+def keep_newsroom_new():
+    """Looks for a newer version every half hour, and puts it in when REDACTED isn't on or about to be."""
+    while True:
+        time.sleep(1800)
+        try:
+            s = NEWS
+            if not run["newsroom"] or s.busy or not find_newsroom() or not newsroom_behind(): continue
+            while any(x[0] == "redacted" and x[2] - 900 < time.time() for x in slots()): time.sleep(60)
+            with s.lock:
+                was_on = bool(s.pid or s.alive())
+                if was_on: stop(s)
+                newest_newsroom()
+                if was_on: start(s)
+        except Exception as e: log("newsroom update:", repr(e))
 
 
 def bring_over(old, new):
@@ -1302,7 +1348,7 @@ def main():
             background(get_folder, s)
     for d in ("C:\\", "D:\\") if WIN else ("/",):
         background(look_at_drive, d)
-    background(find_shows); background(look_at_pc); background(watch); background(check_updates)
+    background(find_shows); background(look_at_pc); background(watch); background(check_updates); background(keep_newsroom_new)
     if "--quiet" not in sys.argv:
         webbrowser.open(url)
     while True:

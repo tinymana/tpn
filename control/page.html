@@ -136,7 +136,7 @@ function rowFor(s){
 function details(s){
   if(s.getting&&!s.found)return s.getting+(/\.$/.test(s.getting)?'':'\u2026');
   if(s.problem&&!s.busy)return s.problem;if(s.busy)return s.busy+'\u2026';
-  if(s.id=='newsroom')return s.state=='ready'?'Writes up to 3 new scenes a day with your Claude and ElevenLabs keys.':s.state=='starting'?'Starting\u2026':s.found?'Off. REDACTED still plays from its website.':'The copy on your D drive won\u2019t open. Start makes a fresh one on C and brings your stories and keys over.';
+  if(s.id=='newsroom'){const d=s.health&&s.health.desk;if(s.state=='ready'&&d&&d.records!=null){const n=(v,w)=>v.toLocaleString()+' '+w+(v==1?'':'s');return(!d.key?'No Claude key, so it can\u2019t write. Add ANTHROPIC_API_KEY to .env in your redacted folder. ':!d.voices?'It can\u2019t record voices on this PC. ':d.error?d.error+' ':'')+n(d.records,'record')+' in, '+n(d.pages,'page')+' scanned, '+n(d.read,'record')+' read. '+n(d.aired,'new scene')+' made, '+d.aired_today+' today. Claude today: $'+d.spent_today.toFixed(2)+' of $'+d.limit.toFixed(2)+'. '+(d.desk||d.collector||'')}return s.state=='ready'?'Pulling records, reading and writing new scenes.':s.state=='starting'?'Starting\u2026':s.found?'Off. REDACTED plays the same scenes from its website until you press Start.':'Setting itself up. This can take a few minutes.'}
   if(s.getting&&!s.found)return s.getting+(/\.$/.test(s.getting)?'':'\u2026');if(!s.found)return'Not installed on this PC.';
   if(s.state=='starting')return s.last&&!/^\d+%|it\/s/.test(s.last)?s.last:'This takes about a minute.';
   if(s.state=='stuck')return'It restarts by itself if this lasts 3 minutes.';

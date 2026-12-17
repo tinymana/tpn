@@ -55,6 +55,8 @@ def can(scene):
 
 def page(scene):
     s = now["plan"]["shows"][scene]
+    if scene == "REDACTED":            # straight from this PC while the newsroom runs, so new scenes air at once. Otherwise the public website
+        n = core.NEWS; return "http://127.0.0.1:8010/broadcast/?obs" if n.pid and time.time() - n.answered < 60 else "https://www.watchredacted.com/broadcast/?obs"
     return f"http://127.0.0.1:{s['port']}/{s.get('page', 'studio/?obs')}" if "repo" in s else ""
 
 

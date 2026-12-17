@@ -43,7 +43,7 @@ A one-button start page for the streaming PC. Install or update it in PowerShell
 It also:
 - plays commercials: any videos in `Videos\TPN Commercials` take turns between shows (`tpn_switcher.lua` does the switching)
 - runs AIM TV's overnight show at http://127.0.0.1:8020/aimtv/show/. The show, its song catalog and the scripts that make the songs and VJ intros come from [tinymana/mmtv](https://github.com/tinymana/mmtv) (`show/`) and update by themselves
-- sets up and runs the REDACTED newsroom from the C drive
+- sets up and runs the REDACTED newsroom from the C drive, all the time unless you press Stop. It keeps itself up to date, and while it's running OBS plays REDACTED straight from this PC
 - installs TPN News from [tinymana/TPN-news](https://github.com/tinymana/TPN-news), keeps it up to date, and runs it at http://127.0.0.1:8007/studio/?obs
 - does the same for FOILED! from [tinymana/TPN-Foiled](https://github.com/tinymana/TPN-Foiled), at http://127.0.0.1:8011/studio/?obs (its producer's desk is http://127.0.0.1:8011/)
 - and for Deh Card Don't Lie from [tinymana/TPN-psychic](https://github.com/tinymana/TPN-psychic) (scene `Psychic`, port 8012) and TPN Sports from [tinymana/TPN-sports](https://github.com/tinymana/TPN-sports) (scene `Sports`, port 8013), History Unearthed from [tinymana/TPN-History-Unearthed](https://github.com/tinymana/TPN-History-Unearthed) (scene `History`, port 8014), Breakfast and Breakups from [tinymana/TPN-bnb](https://github.com/tinymana/TPN-bnb) (scene `Morning`, port 8015) and Goldberg's Billions from [tinymana/TPN-money](https://github.com/tinymana/TPN-money) (scene `Goldberg`, port 8016), once `schedule.json` marks them ready. TPN Sports reads the scores key from `keys.json` by itself
