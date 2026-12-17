@@ -35,7 +35,7 @@ local ad                   -- { show=, gives_up=, started= } while a commercial 
 local last_ad              -- file name of the one that played last
 local ads_ready            -- when the Commercials scene was found or made
 
-local DEFAULT = "AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nSports | TPN Sports | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nFoiled | FOILED! | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nPsychic | Deh Card Don't Lie | 30\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10"
+local DEFAULT = "AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nFoiled | FOILED! | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10"
 
 local function say(s) obs.script_log(obs.LOG_INFO, s) end
 local function warn_once(s) if not warned[s] then warned[s] = true; obs.script_log(obs.LOG_WARNING, s) end end
@@ -279,8 +279,7 @@ local function get_ads_ready(now)
 end
 
 -- Shows this script can set up by itself: a scene with the show's page in it, made the first time it's needed.
-local PAGES = { ["AIM TV"] = "http://127.0.0.1:8020/aimtv/show/", ["News"] = "http://127.0.0.1:8007/studio/?obs", ["Foiled"] = "http://127.0.0.1:8011/studio/?obs",
-  ["Psychic"] = "http://127.0.0.1:8012/studio/?obs", ["Sports"] = "http://127.0.0.1:8013/studio/?obs" }
+local PAGES = { ["AIM TV"] = "http://127.0.0.1:8020/aimtv/show/", ["News"] = "http://127.0.0.1:8007/studio/?obs", ["Foiled"] = "http://127.0.0.1:8011/studio/?obs" }
 local function make_missing_scene()
   for _, s in ipairs(shows) do
     local url = s.page or PAGES[s.scene]

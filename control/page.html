@@ -119,7 +119,7 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
 <div id="report" role="dialog" aria-label="Problem report" hidden><p>Select all of this, copy it and paste it to Claude.</p><textarea readonly></textarea><button>Close</button></div>
 <div id="gone" hidden><h2>The control center is closed</h2><p>Double-click <b>TPN Control Center</b> on the desktop. This page comes back by itself.</p></div>
 <script>
-const DESK={foiled:8011,psychic:8012,sports:8013};
+const DESK={foiled:8011,psychic:8012,sports:8013};      // shows with a producer's desk of their own
 const $=s=>document.querySelector(s),txt=(e,t)=>{if(e.textContent!==t)e.textContent=t},time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const WORD={ready:'Ready',starting:'Loading',stuck:'Not answering',problem:'Needs help',waiting:'Starting soon',off:'Off'};
 let S=null,misses=0,mt;
@@ -146,7 +146,7 @@ function details(s){
     if(t){if(t.made)a.push(t.made+' lines made');if(t.warm_queue)a.push(t.warm_queue+' more to record');if(t.saving===false)a.push('can\u2019t save lines to the drive right now')}
     if(s.id=='omar'&&s.health){if(s.health.voice===false)a.push(s.health.voice_error?'voice didn\u2019t load':'voice still loading');if(s.health.chat)a.push('YouTube chat: '+s.health.chat)}
     if(s.update)a.push('new voices are ready to install (takes about a minute off air)');return a.join(' \u00b7 ')||'Waiting for its show.'}
-  const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?`Comes on ${s.id=='sports'?15:s.id=='news'||DESK[s.id]?12:5} minutes before `+time(n.start)+'.':''}
+  const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?`Comes on ${s.id=='news'||DESK[s.id]?12:5} minutes before `+time(n.start)+'.':''}
 function draw(){
   const on=S.run.on,b=$('#big'),busy=S.starting;
   document.title=(on?'\u25CF ':'')+'TPN Control Center';
@@ -160,7 +160,7 @@ function draw(){
   txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
   for(const s of S.shows){const r=rowFor(s);r.className='show '+s.state;txt(r.querySelector('.st'),s.busy?'Updating':WORD[s.state]);txt(r.querySelector('.more'),details(s));
-    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.desk').hidden=!DESK[s.id]||s.state!='ready';r.querySelector('.desk').href='http://127.0.0.1:'+(DESK[s.id]||8020)+'/';r.querySelector('.new').hidden=!s.update||!!s.busy}
+    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.desk').hidden=!DESK[s.id]||s.state!='ready';r.querySelector('.desk').href='http://127.0.0.1:'+(DESK[s.id]||8011)+'/';r.querySelector('.new').hidden=!s.update||!!s.busy}
   const sc=S.scores,open=!sc.has||sc.state=='bad'||sc.state=='free'||changing;$('#scores').dataset.s=sc.state;
   txt($('#ssay'),sc.text||(sc.has?'Your key is saved on this PC.':'For the Sports show. Copy the key from your profile on thesportsdb.com and paste it here. It stays on this PC.'));
   $('#sform').hidden=!open;$('#shas').hidden=!sc.has;$('#schange').hidden=open;$('#scheck').disabled=$('#sform button').disabled=sc.state=='checking';
@@ -190,11 +190,6 @@ let looking=false;
 async function look(){if(looking)return;looking=true;try{const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});S=await r.json();misses=0;$('#gone').hidden=true;draw()}catch(e){console.warn(e);if(++misses>3)$('#gone').hidden=false}looking=false}
 $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
-<<<<<<< Updated upstream
-=======
-const LINEUP='AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nSports | TPN Sports | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nFoiled | FOILED! | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nPsychic | Deh Card Don\'t Lie | 30\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10';
-$('#copylist').onclick=async()=>{try{await navigator.clipboard.writeText(LINEUP);say('Copied. Paste it into the Lineup box in OBS.')}catch(e){$('#report textarea').value=LINEUP;$('#report').hidden=false;$('#report textarea').select()}};$('#keeplist').onclick=()=>press({do:'lineup_ok'});
->>>>>>> Stashed changes
 $('#sform').onsubmit=e=>{e.preventDefault();const k=$('#skey').value.trim();if(!k)return $('#skey').focus();$('#skey').value='';changing=false;press({do:'scores_key',key:k})};$('#scheck').onclick=()=>press({do:'scores_check'});$('#schange').onclick=()=>{changing=true;look();$('#skey').focus()};$('#sforget').onclick=()=>{changing=false;press({do:'scores_forget'})};$('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
