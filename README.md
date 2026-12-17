@@ -29,3 +29,11 @@ It also:
 - sets up and runs the REDACTED newsroom from the C drive
 - installs TPN News from [tinymana/TPN-news](https://github.com/tinymana/TPN-news), keeps it up to date, and runs it at http://127.0.0.1:8007/studio/?obs
 - does the same for FOILED! from [tinymana/TPN-Foiled](https://github.com/tinymana/TPN-Foiled), at http://127.0.0.1:8011/studio/?obs (its producer's desk is http://127.0.0.1:8011/)
+- makes a theme song for each show (`themes.json`, `themes.py`) and plays the one that's been picked on the Up Next screen. A theme is matched to its show by the OBS scene name
+- keeps the sports scores key (`scores.py`)
+
+### Adding a show
+
+Scene names the theme songs already expect: `Sports` (TPN Sports), `History` (History Unearthed), `Psychic` (Deh Card Don't Lie, port 8012). Use these in the lineup, or change `scene` in `themes.json` to match.
+
+**Sports scores key:** the person pastes their TheSportsDB key (the $9 plan) into the Control Center. It's saved on the PC in `%USERPROFILE%\tpn-control\keys.json` as `{"sportsdb": "..."}`. Read it from there; never ask for it in chat, log it or put it in a repo. v1 takes the key in the address; v2 (live scores) takes it in the `X-API-KEY` header. Don't show team logos or game footage.
