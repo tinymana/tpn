@@ -10,7 +10,7 @@
   airs at the same times every day. If OBS restarts, the right show comes back.
 ]]
 local obs = obslua
-local SCRIPT = "1.7"      -- raise this with every change here, so the Control Center knows which one OBS is running
+local SCRIPT = "1.8"      -- raise this with every change here, so the Control Center knows which one OBS is running
 
 -- settings (edited in the Scripts window)
 local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
