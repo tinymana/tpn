@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TPN Control Center</title><link rel="icon" href="tpn.ico">
+<style>
+@font-face{font-family:BC;font-style:italic;font-weight:800;src:url(art/barlow-condensed-latin-800-italic.woff2)}
+@font-face{font-family:BC;font-style:italic;font-weight:600;src:url(art/barlow-condensed-latin-600-italic.woff2)}
+@font-face{font-family:B;font-weight:400;src:url(art/barlow-latin-400-normal.woff2)}
+@font-face{font-family:B;font-weight:600;src:url(art/barlow-latin-600-normal.woff2)}
+:root{color-scheme:dark;--night:#050b1e;--navy:#0b1f5c;--deep:#081542;--red:#d90f1a;--ice:#c9d8ff;--go:#5ee016;--wait:#ffd400;--gap:clamp(18px,3vw,48px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--night);color:#fff;font:17px/1.45 B,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,.d{font:italic 800 30px/1 BC,"Arial Narrow",sans-serif;margin:0}
+p{margin:0}a{color:inherit;text-underline-offset:4px}
+button{font:600 16px/1 B,"Segoe UI",sans-serif;color:#fff;background:#ffffff1c;border:0;min-height:40px;padding:0 16px;cursor:pointer}
+button:hover{background:#ffffff33}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--wait);outline-offset:3px}
+.bars{display:flex;height:8px}.bars i{flex:1}
+.bars i:nth-child(1){background:#ffd400}.bars i:nth-child(2){background:#00d5f2}.bars i:nth-child(3){background:#4fd000}.bars i:nth-child(4){background:#ec1bf5}.bars i:nth-child(5){background:#ee0c18}.bars i:nth-child(6){background:#1443f2}
+header{display:flex;align-items:center;gap:20px;padding:10px var(--gap)}
+header img{width:76px}header .d{font-size:32px}header #clock{margin-left:auto;font-size:32px}
+/* the button and what's on */
+#desk{display:grid;grid-template-columns:minmax(330px,5fr) 8fr;min-height:330px}
+#push{background:var(--navy);padding:28px var(--gap);display:flex;flex-direction:column;justify-content:center;gap:18px}
+#big{font:italic 800 clamp(44px,4.6vw,68px)/1 BC,"Arial Narrow",sans-serif;background:var(--red);min-height:124px;padding:0 28px;clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+#big:hover:not(:disabled,.on){background:#f0202b}#big:focus-visible{clip-path:none}#big:disabled{opacity:1;background:#3b4a7d}
+#big.on,#big.on:hover{background:#fff;color:var(--navy)}
+#push p{color:var(--ice)}
+#steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#steps li{display:flex;gap:12px;align-items:baseline}
+#steps li::before{content:"";flex:none;width:12px;height:12px;background:var(--wait);transform:translateY(1px)}
+#steps .done::before{background:var(--go)}#steps .failed::before{background:#ff4a53}
+#steps .doing::before{animation:blink 1s steps(2) infinite}@keyframes blink{50%{opacity:.2}}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+label{display:flex;gap:10px;align-items:center;cursor:pointer;min-height:32px}input{width:20px;height:20px;accent-color:var(--red);margin:0}
+#onair{position:relative;display:flex;flex-direction:column;justify-content:end;background:#000 center 28%/cover;min-height:330px}
+#onair::before{content:"";position:absolute;inset:0;background:linear-gradient(#0000 20%,#030817f0 74%)}
+#onair>*{position:relative}
+#tab{position:absolute;left:0;top:0;background:var(--red);padding:10px 18px;font-size:24px}
+#show{padding:0 28px 16px}#show h2{font-size:clamp(38px,4vw,58px)}#show p{color:var(--ice);font-size:19px;margin-top:6px}
+#next{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);margin:0;padding:0;background:#030817f0}
+#next li{padding:12px 14px 14px;border-left:1px solid #ffffff1f}#next li:first-child{padding-left:28px;border:0}
+#next time{display:block;color:var(--ice);font-size:15px}#next b{font:italic 800 22px/1.05 BC,"Arial Narrow",sans-serif;display:block}
+/* the shows */
+main{padding:26px var(--gap) 40px}
+.head{display:flex;flex-wrap:wrap;align-items:end;gap:10px 30px;justify-content:space-between;margin-bottom:14px}
+.show{display:grid;grid-template-columns:112px minmax(190px,1fr) minmax(200px,1.5fr) 336px;gap:8px 22px;align-items:center;border-top:1px solid #ffffff26;padding:10px 0;min-height:84px}
+.show img{width:112px;height:63px;object-fit:cover;display:block}
+.show h3{font-size:27px}
+.st{display:flex;align-items:center;gap:9px;font-weight:600;margin-top:4px}
+.st::before{content:"";width:11px;height:11px;background:#7c89b5}
+.ready .st::before{background:var(--go)}.starting .st::before,.waiting .st::before{background:var(--wait)}.problem .st::before,.stuck .st::before{background:#ff4a53}
+.more{color:var(--ice);overflow-wrap:anywhere}.problem .more{color:#ffb3b7}
+.btns{display:flex;gap:8px;justify-content:end}
+.new{background:var(--wait);color:#1b1500}.new:hover{background:#ffe04d}
+/* the PC */
+#pc{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep);padding:22px var(--gap);gap:22px 36px}
+#pc h3{font-size:22px;margin-bottom:6px}#pc p{color:var(--ice)}
+.meter{height:10px;background:#ffffff1f;margin:8px 0 6px}.meter i{display:block;height:100%;background:var(--go);width:0;transition:width .5s}.meter.hot i{background:#ff4a53}
+footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px var(--gap) 40px;align-items:start}
+#notes{list-style:none;margin:8px 0 0;padding:0;color:var(--ice)}#notes time{display:inline-block;min-width:78px;color:#fff}
+#msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#fff;color:var(--navy);font-weight:600;padding:14px 22px;max-width:min(640px,92vw);z-index:5}
+#gone{position:fixed;inset:0;background:var(--night);display:grid;place-content:center;text-align:center;gap:14px;padding:30px;z-index:9}#gone h2{font-size:48px}
+#report{position:fixed;inset:6vh 6vw;z-index:8;background:#fff;color:#071233;padding:20px;display:flex;flex-direction:column;gap:12px}#report textarea{flex:1;font:13px/1.4 ui-monospace,Consolas,monospace;color:inherit;background:#eef2ff;border:0;padding:12px}#report button{background:var(--navy);align-self:end}
+@media(max-width:980px){#desk{grid-template-columns:1fr}#pc{grid-template-columns:1fr 1fr}.show{grid-template-columns:112px 1fr}.more,.btns{grid-column:1/-1;justify-content:start}#next li:nth-child(n+4){display:none}#next{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:560px){#pc,footer{grid-template-columns:1fr}#next li:first-child{padding-left:14px}header .d:not(#clock){font-size:22px}header img{width:56px}}
+@media(prefers-reduced-motion:reduce){#steps .doing::before{animation:none}.meter i{transition:none}}
+</style></head><body>
+<header><img src="art/logo.webp" alt="TPN"><h1 class="d">Control Center</h1><span class="d" id="clock"></span></header>
+<div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<section id="desk">
+  <div id="push">
+    <button id="big">START TPN</button>
+    <p id="say">Loads the voices, opens OBS TPN and goes live.</p>
+    <ol id="steps" hidden></ol>
+    <div class="row"><label id="gl"><input type="checkbox" id="golive"> Go live on YouTube when OBS opens</label><button id="stopall" hidden>Turn the voices off</button><button id="obs">Open OBS TPN</button></div>
+  </div>
+  <div id="onair"><span class="d" id="tab">ON THE SCHEDULE NOW</span><div id="show"><h2></h2><p></p></div><ol id="next"></ol></div>
+</section>
+<main>
+  <div class="head"><h2>Show voices</h2><label title="Turn this off before you press Next show now in OBS"><input type="checkbox" id="smart"> Only run the voices the schedule needs (stops the graphics card jamming)</label></div>
+  <div id="shows"></div>
+</main>
+<section id="pc">
+  <div><h3>Graphics card memory</h3><div class="meter" id="gm"><i></i></div><p id="gt">Checking</p></div>
+  <div><h3>OBS TPN</h3><p id="ot">Checking</p></div>
+  <div><h3>REDACTED and PPN</h3><p id="rt">They play from the web, so there's nothing to start.</p></div>
+  <div><h3>Free space</h3><p id="dt">Checking</p></div>
+</section>
+<footer><div><h3>What just happened</h3><ol id="notes"></ol></div><div class="row"><button id="rep">Copy problem report</button><a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a><a href="https://www.youtube.com/@watchtpn/live" target="_blank" rel="noopener">Watch TPN</a></div></footer>
+<div id="msg" role="status" hidden></div>
+<div id="report" role="dialog" aria-label="Problem report" hidden><p>Select all of this, copy it and paste it to Claude.</p><textarea readonly></textarea><button>Close</button></div>
+<div id="gone" hidden><h2>The control center is closed</h2><p>Double-click <b>TPN Control Center</b> on the desktop. This page comes back by itself.</p></div>
+<script>
+const $=s=>document.querySelector(s),txt=(e,t)=>{if(e.textContent!==t)e.textContent=t},time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const WORD={ready:'Ready',starting:'Loading',stuck:'Not answering',problem:'Needs help',waiting:'Starting soon',off:'Off'};
+let S=null,misses=0,mt;
+const say=t=>{const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,7000)};
+async function press(b){try{const r=await fetch('/api/do',{method:'POST',headers:{'X-TPN':'1','Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json();if(j.why)say(j.why)}catch(e){say('That didn\u2019t go through. Try again.')}look()}
+function rowFor(s){
+  let r=document.getElementById('s-'+s.id);if(r)return r;
+  r=document.createElement('div');r.id='s-'+s.id;
+  r.innerHTML='<img alt=""><div><h3></h3><div class="st"></div></div><p class="more"></p><div class="btns"><button class="new">Get new voices</button><button class="a"></button><button class="b">Restart</button></div>';
+  r.querySelector('img').src='art/'+s.id+'.webp';r.querySelector('h3').textContent=s.name;
+  r.querySelector('.new').onclick=()=>press({do:'update',show:s.id});r.querySelector('.b').onclick=()=>press({do:'restart',show:s.id});
+  r.querySelector('.a').onclick=e=>press({do:e.currentTarget.dataset.do,show:s.id});$('#shows').append(r);return r}
+function details(s){
+  if(!s.found)return'Not installed on this PC.';if(s.problem)return s.problem;if(s.busy)return s.busy+'\u2026';
+  if(s.state=='starting')return s.last&&!/^\d+%|it\/s/.test(s.last)?s.last:'This takes about a minute.';
+  if(s.state=='stuck')return'It restarts by itself if this lasts 3 minutes.';
+  if(s.state=='ready'){const a=[];if(s.in_use)a.push('In use by a show right now');const t=s.stats;
+    if(t){if(t.made)a.push(t.made+' lines made');if(t.warm_queue)a.push(t.warm_queue+' more to record');if(t.saving===false)a.push('can\u2019t save lines to the drive right now')}
+    if(s.id=='omar'&&s.health){if(s.health.voice===false)a.push(s.health.voice_error?'voice didn\u2019t load':'voice still loading');if(s.health.chat)a.push('YouTube chat: '+s.health.chat)}
+    if(s.update)a.push('new voices are ready to install (takes about a minute off air)');return a.join(' \u00b7 ')||'Waiting for its show.'}
+  const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?'Comes on 5 minutes before '+time(n.start)+'.':''}
+function draw(){
+  const on=S.run.on,b=$('#big'),busy=S.starting;
+  document.title=(on?'\u25CF ':'')+'TPN Control Center';
+  b.disabled=busy;b.classList.toggle('on',on&&!busy);txt(b,busy?'STARTING\u2026':on?'TPN IS ON':'START TPN');
+  txt($('#say'),busy?'You can leave this page open and walk away.':on?(S.obs=='tpn'?'If a show\u2019s voices stop, they restart by themselves.':'The voices are on, but OBS TPN isn\u2019t open. Press the button again to open it.'):'Loads the voices, opens OBS TPN'+(S.run.golive?' and goes live.':'.'));
+  const st=$('#steps'),show=busy||S.steps.some(x=>x.state=='failed');st.hidden=!show;
+  const sig=JSON.stringify(S.steps);if(st.dataset.s!==sig){st.dataset.s=sig;st.replaceChildren(...S.steps.map(x=>{const l=document.createElement('li');l.className=x.state;l.textContent=x.text;return l}))}
+  $('#stopall').hidden=!on||busy;$('#obs').hidden=S.obs=='tpn'||busy;$('#gl').hidden=S.obs=='tpn';$('#golive').checked=S.run.golive;$('#smart').checked=S.run.smart;
+  const [n,...later]=S.slots,bg=`url(art/${/^(weather|church|omar|redacted|ppn)$/.test(n.id)?n.id:'logo'}.webp)`;
+  if($('#onair').dataset.b!==bg){$('#onair').dataset.b=bg;$('#onair').style.backgroundImage=bg}
+  txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
+  const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
+  for(const s of S.shows){const r=rowFor(s);r.className='show '+s.state;txt(r.querySelector('.st'),s.busy?'Updating':WORD[s.state]);txt(r.querySelector('.more'),details(s));
+    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||!s.found;r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.new').hidden=!s.update||!!s.busy}
+  const g=S.gpu;if(g){const p=g[0]/g[1];$('#gm i').style.width=p*100+'%';$('#gm').classList.toggle('hot',p>.92);txt($('#gt'),`${(g[0]/1024).toFixed(1)} of ${(g[1]/1024).toFixed(0)} GB, ${g[2]}% busy`)}else txt($('#gt'),'Can\u2019t read the graphics card.');
+  txt($('#ot'),S.obs=='tpn'?'Open. Check its Start Streaming button to see if it\u2019s live.':S.obs=='other'?'Closed. Another OBS is open, and TPN won\u2019t touch it.':'Closed.');
+  txt($('#rt'),S.newsroom?'PPN plays from the web. The REDACTED newsroom is running on this PC.':'PPN plays from the web. The REDACTED newsroom isn\u2019t running on this PC, so use its website address in OBS.');
+  txt($('#dt'),S.drives.map(d=>d[1]==null?d[0]+' isn\u2019t answering':`${d[0]} ${d[1]/1e9>999?(d[1]/1e12).toFixed(1)+' TB':Math.round(d[1]/1e9)+' GB'}`).join(' \u00b7 ')||'Checking');
+  const k=JSON.stringify(S.notes);if($('#notes').dataset.s!==k){$('#notes').dataset.s=k;$('#notes').replaceChildren(...(S.notes.length?S.notes:[{text:'Nothing yet.'}]).map(x=>{const l=document.createElement('li');if(x.at){const t=document.createElement('time');t.textContent=time(x.at);l.append(t)}l.append(x.text);return l}))}
+}
+let looking=false;
+async function look(){if(looking)return;looking=true;try{const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});S=await r.json();misses=0;$('#gone').hidden=true;draw()}catch(e){console.warn(e);if(++misses>3)$('#gone').hidden=false}looking=false}
+$('#big').onclick=()=>press({do:'start_all'});
+$('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
+$('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
+$('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
+$('#report button').onclick=()=>$('#report').hidden=true;
+setInterval(()=>txt($('#clock'),new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})),500);setInterval(look,1500);look();
+</script></body></html>

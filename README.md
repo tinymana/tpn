@@ -14,3 +14,11 @@ Everything is in `config.js`.
 - **Leaving a show out:** take it out of `lineup`. Its card and cast disappear too.
 
 `guide.js` works out what's on. It follows the same rules as the switcher: the lineup starts at midnight on the streaming PC and repeats.
+
+## Control Center (`control/`)
+
+A one-button start page for the streaming PC. Install or update it in PowerShell:
+
+    irm https://www.thepuppet.network/control/install.ps1 | iex
+
+`control.py` runs on the PC at http://127.0.0.1:8020 and serves `page.html`. It starts the Weather, Church and Omar voice servers when the schedule needs them, restarts them if they stop, and opens OBS with the TPN profile. It reads the lineup from OBS. After any change, run `control/build.sh` and push.
