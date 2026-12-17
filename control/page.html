@@ -66,6 +66,11 @@ main{padding:26px var(--gap) 40px}
 .theme{display:grid;grid-template-columns:minmax(150px,1fr) repeat(3,minmax(0,1.5fr)) auto;gap:10px 20px;align-items:center;border-top:1px solid #ffffff26;padding:12px 0}
 .theme h3{font-size:25px}.theme audio{display:block;width:100%;height:36px}.take{display:grid;gap:7px}.take button{width:100%}.take.on button{background:var(--go);color:#071f00}
 @media(max-width:980px){.theme{grid-template-columns:1fr}}
+#scores{display:grid;grid-template-columns:minmax(280px,5fr) 8fr;gap:10px 40px;padding:30px var(--gap) 34px;background:var(--navy)}#scores p{color:var(--ice);max-width:62ch;margin:10px 0 16px}
+#scores[data-s=ok] #ssay::before{content:"";display:inline-block;width:12px;height:12px;margin-right:9px;border-radius:50%;background:var(--go)}
+#sform{display:flex;flex-wrap:wrap;gap:10px;align-items:center}#sform[hidden]{display:none}#sform label{flex-basis:100%;min-height:0;font-weight:600}#skey{width:min(320px,100%);height:40px;padding:0 12px;border:1px solid #ffffff59;background:#03060f;color:#fff;font:inherit}
+#slist{list-style:none;padding:0;margin:0;align-self:center}#slist li{padding:9px 0;border-top:1px solid #ffffff26;font-variant-numeric:tabular-nums}#slist li:first-child{border-top:0}
+@media(max-width:980px){#scores{grid-template-columns:1fr}}
 /* the PC */
 #pc{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep);padding:22px var(--gap);gap:22px 36px}
 #pc h3{font-size:22px;margin-bottom:6px}#pc p{color:var(--ice)}
@@ -101,6 +106,9 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
   <div id="musicbox"><h2>AIM TV</h2><p id="msay"></p><div class="row"><a id="watch" class="btn" href="/aimtv/show/" target="_blank" rel="noopener">Watch it here</a><button id="mgo" class="red">Make more songs</button><button id="mstop" hidden>Stop</button></div><ol id="songs"></ol></div>
 </section>
 <section id="themes"><div class="head"><div><h2>Theme songs</h2><p id="tsay"></p></div><button id="tgo" class="red">Make the theme songs</button></div><div id="tlist"></div></section>
+<section id="scores"><div><h2>Sports scores</h2><p id="ssay" role="status"></p>
+  <form id="sform"><label for="skey">TheSportsDB key</label><input id="skey" type="password" autocomplete="off" spellcheck="false" maxlength="80"><button class="red">Save and check</button></form>
+  <div class="row" id="shas" hidden><button id="scheck">Check it again</button><button id="schange">Change the key</button><button id="sforget">Remove it</button></div></div><ul id="slist"></ul></section>
 <section id="pc">
   <div><h3>Graphics card memory</h3><div class="meter" id="gm"><i></i></div><p id="gt">Checking</p></div>
   <div><h3>OBS TPN</h3><p id="ot">Checking</p></div>
@@ -116,6 +124,7 @@ const $=s=>document.querySelector(s),txt=(e,t)=>{if(e.textContent!==t)e.textCont
 const WORD={ready:'Ready',starting:'Loading',stuck:'Not answering',problem:'Needs help',waiting:'Starting soon',off:'Off'};
 let S=null,misses=0,mt;
 const say=t=>{const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(mt);mt=setTimeout(()=>m.hidden=true,7000)};
+let changing=false;
 async function press(b){try{const r=await fetch('/api/do',{method:'POST',headers:{'X-TPN':'1','Content-Type':'application/json'},body:JSON.stringify(b)}),j=await r.json();if(j.why)say(j.why)}catch(e){say('That didn\u2019t go through. Try again.')}look()}
 function rowFor(s){
   let r=document.getElementById('s-'+s.id);if(r)return r;
@@ -152,6 +161,10 @@ function draw(){
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
   for(const s of S.shows){const r=rowFor(s);r.className='show '+s.state;txt(r.querySelector('.st'),s.busy?'Updating':WORD[s.state]);txt(r.querySelector('.more'),details(s));
     const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.desk').hidden=s.id!='foiled'||s.state!='ready';r.querySelector('.new').hidden=!s.update||!!s.busy}
+  const sc=S.scores,open=!sc.has||sc.state=='bad'||sc.state=='free'||changing;$('#scores').dataset.s=sc.state;
+  txt($('#ssay'),sc.text||(sc.has?'Your key is saved on this PC.':'For the Sports show. Copy the key from your profile on thesportsdb.com and paste it here. It stays on this PC.'));
+  $('#sform').hidden=!open;$('#shas').hidden=!sc.has;$('#schange').hidden=open;$('#scheck').disabled=$('#sform button').disabled=sc.state=='checking';
+  if($('#slist').dataset.s!==String(sc.lines)){$('#slist').dataset.s=String(sc.lines);$('#slist').replaceChildren(...sc.lines.map(x=>{const l=document.createElement('li');l.textContent=x;return l}))}
   const th=S.themes,busyM=S.music.state=='working'||S.music.state=='stopping',any=th.shows.some(x=>x.takes.length);
   txt($('#tsay'),any?'Pick one for each show. It plays on the Up Next screen before that show. Nothing changes until you pick.':'One theme for every show, three versions each, made on your graphics card for free. Nothing goes on the air until you pick it.');
   $('#tgo').hidden=!th.left||!S.music.here;$('#tgo').disabled=busyM;txt($('#tgo'),busyM?'The music maker is busy':any?`Make the ${th.left} that's missing`.replace(/the (\d+) that's/,(m,n)=>n==1?m:`the ${n} that are`):'Make the theme songs');
@@ -179,7 +192,7 @@ $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
 const LINEUP='AIM TV | Midnight AIM | 360 | once\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nFoiled | FOILED! | 30\nNews | TPN News | 20\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10';
 $('#copylist').onclick=async()=>{try{await navigator.clipboard.writeText(LINEUP);say('Copied. Paste it into the Lineup box in OBS.')}catch(e){$('#report textarea').value=LINEUP;$('#report').hidden=false;$('#report textarea').select()}};$('#keeplist').onclick=()=>press({do:'lineup_ok'});
-$('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
+$('#sform').onsubmit=e=>{e.preventDefault();const k=$('#skey').value.trim();if(!k)return $('#skey').focus();$('#skey').value='';changing=false;press({do:'scores_key',key:k})};$('#scheck').onclick=()=>press({do:'scores_check'});$('#schange').onclick=()=>{changing=true;look();$('#skey').focus()};$('#sforget').onclick=()=>{changing=false;press({do:'scores_forget'})};$('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
 $('#report button').onclick=()=>$('#report').hidden=true;

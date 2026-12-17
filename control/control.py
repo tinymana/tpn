@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -1119,6 +1119,7 @@ def act(body):
     elif what == "music": background(make_music)
     elif what == "music_stop": stop_music()
     elif str(what).startswith("theme"): return themes.act(body)
+    elif str(what).startswith("scores"): return scores.act(body)
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
     elif what == "lineup_ok": run["mylist"] = run["mynews"] = run["myfoiled"] = True; machine["lineup"] = ""; save_state()
@@ -1147,7 +1148,7 @@ def picture():
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": s.getting, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
@@ -1168,7 +1169,8 @@ def report():
 
 
 import themes                  # the shows' theme songs (themes.py)
-themes.core = sys.modules[__name__]
+import scores                  # the key for the sports scores (scores.py)
+themes.core = scores.core = sys.modules[__name__]
 
 
 # ---------------------------------------------------------------- the page
@@ -1283,7 +1285,7 @@ def main():
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)
-    background(new_switcher); background(themes.place); background(get_show)
+    background(new_switcher); background(themes.place); background(scores.check); background(get_show)
     for s in SHOWS:
         if s.id in OWN:
             background(get_folder, s)
