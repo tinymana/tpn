@@ -1,5 +1,5 @@
 """TPN Control Center: one button that starts the voices, opens OBS for TPN and keeps it all running.
-It also makes the music (ACE-Step), installs and updates TPN News and FOILED!, shows which commercials are in rotation and looks after the REDACTED newsroom.
+It also makes the music (ACE-Step), installs and updates TPN News, TPN Sports, FOILED! and Deh Card Don't Lie, shows which commercials are in rotation and looks after the REDACTED newsroom.
 
 It runs on the streaming PC only and answers only to this PC: http://127.0.0.1:8020
 The desktop icon opens it. Uses nothing outside Python's own library. Tiny Mana Studios.
@@ -16,15 +16,15 @@ STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
 
 LEAD = 5 * 60            # have a show's voices ready this long before it airs
-EARLY = {"news": 12 * 60, "foiled": 12 * 60}  # these two also record their lines before they air
+EARLY = {"news": 12 * 60, "foiled": 12 * 60, "psychic": 12 * 60, "sports": 15 * 60}  # these also record their lines before they air. Sports gathers the scores first
 IDLE = 150               # only close voices nobody has used for this long
 LOAD_LIMIT = 15 * 60     # the first start can download the voice model
 HUNG = 180               # restart voices that stop answering for this long
 # (scene, title, minutes, once): "once" plays only on the first pass of the day, so it's the overnight block
 _W = ("Weather", "Your Weather Live", 10, False)
-DEFAULT_LINEUP = [("AIM TV", "Midnight AIM", 360, True), ("News", "TPN News", 20, False), _W, ("News", "TPN News", 20, False), _W, ("REDACTED", "REDACTED", 50, False), _W,
+DEFAULT_LINEUP = [("AIM TV", "Midnight AIM", 360, True), ("News", "TPN News", 20, False), _W, ("Sports", "TPN Sports", 30, False), ("News", "TPN News", 20, False), _W, ("REDACTED", "REDACTED", 50, False), _W,
                   ("Foiled", "FOILED!", 30, False), ("News", "TPN News", 20, False), _W,
-                  ("Church", "The Church of Claude", 50, False), _W, ("Omar", "Omar Knows", 41, False), ("PPN", "Puppet Philosophy Network", 9, False), _W]
+                  ("Church", "The Church of Claude", 50, False), _W, ("Psychic", "Deh Card Don't Lie", 30, False), ("Omar", "Omar Knows", 41, False), ("PPN", "Puppet Philosophy Network", 9, False), _W]
 
 
 def log(*a):
@@ -163,13 +163,20 @@ SHOWS = [
     Show("weather", "Your Weather Live", 8004, find_weather, "https://www.yourweather.live/voice/", ("server.py", "gus_ref.wav", "june_ref.wav")),
     Show("church", "The Church of Claude", 8005, find_church, "https://www.allhailclaude.com/voice/", ("server.py", "clyde_ref.wav", "darlene_ref.wav")),
     Show("omar", "Omar Knows", 8006, find_omar, "https://www.omarknows.live/voice/", ("server.py", "omar_ref.wav")),
-    Show("news", "TPN News", 8007, lambda: own_folder(BY["news"]), None, ()),       # get_folder() keeps these two up to date
+    Show("news", "TPN News", 8007, lambda: own_folder(BY["news"]), None, ()),       # get_folder() keeps these four up to date
     Show("foiled", "FOILED!", 8011, lambda: own_folder(BY["foiled"]), None, ()),
+    Show("psychic", "Deh Card Don't Lie", 8012, lambda: own_folder(BY["psychic"]), None, ()),
+    Show("sports", "TPN Sports", 8013, lambda: own_folder(BY["sports"]), None, ()),
 ]
+<<<<<<< Updated upstream
 OWN = {"news": ("tpn-news", "TPN-news", "newsroom/server.py"), "foiled": ("tpn-foiled", "TPN-Foiled", "show/server.py")}     # folder, GitHub repo, main file
 def at_home(s):
     s.home, s.source, s.main = os.path.join(HOME, OWN[s.id][0]), f"https://raw.githubusercontent.com/tinymana/{OWN[s.id][1]}/main/", OWN[s.id][2]
     s.args = ["-m", s.main[:-3].replace("/", ".")]
+=======
+OWN = {"news": ("tpn-news", "TPN-news", "newsroom/server.py"), "foiled": ("tpn-foiled", "TPN-Foiled", "show/server.py"), "psychic": ("tpn-psychic", "TPN-psychic", "parlour/server.py"),
+       "sports": ("tpn-sports", "TPN-sports", "gantry/server.py")}     # folder, GitHub repo, main file
+>>>>>>> Stashed changes
 for s in SHOWS:
     if s.id in OWN:
         at_home(s)
@@ -179,6 +186,7 @@ NEWS.args, NEWS.check = ["-m", "newsroom.start"], "/api/state"
 ALL = SHOWS + [NEWS]
 BY = {s.id: s for s in ALL}
 
+<<<<<<< Updated upstream
 
 def own_show(id, name, port, repo, main):
     """Adds a show that schedule.json brought in."""
@@ -189,6 +197,9 @@ def own_show(id, name, port, repo, main):
 
 
 run = {"on": False, "smart": True, "golive": True, "newsroom": False}
+=======
+run = {"on": False, "smart": True, "golive": True, "newsroom": False, "mylist": False, "mynews": False, "myfoiled": False, "mysports": False, "mypsychic": False}
+>>>>>>> Stashed changes
 steps = []                  # what the big button is doing right now
 machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
@@ -326,6 +337,10 @@ def look_at_pc():
             l = schedule.lineup() or obs_lineup()
             if l:
                 lineup[:] = l
+<<<<<<< Updated upstream
+=======
+            machine["lineup"] = "old" if l and any(not run[k] and not any(x[0].lower() == scene for x in l) for k, scene in (("mylist", "aim tv"), ("mynews", "news"), ("myfoiled", "foiled"), ("mysports", "sports"), ("mypsychic", "psychic"))) else ""
+>>>>>>> Stashed changes
         except Exception as e:
             log("PC check:", e)
         time.sleep(8)
@@ -1133,6 +1148,10 @@ def act(body):
     elif str(what).startswith("scores"): return scores.act(body)
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
+<<<<<<< Updated upstream
+=======
+    elif what == "lineup_ok": run["mylist"] = run["mynews"] = run["myfoiled"] = run["mysports"] = run["mypsychic"] = True; machine["lineup"] = ""; save_state()
+>>>>>>> Stashed changes
     elif s is NEWS and what == "start": run["newsroom"] = True; save_state(); s.problem = ""; s.fails.clear(); s.retry_at = 0.0; background(start_newsroom)
     elif s is NEWS and what == "stop": run["newsroom"] = False; save_state(); background(stop, s)
     elif s is NEWS and what == "restart": background(restart, s)
@@ -1292,7 +1311,11 @@ def main():
     background(server.serve_forever)
     rows = connections()
     machine["obs"] = obs_open()
+<<<<<<< Updated upstream
     if run["on"] and machine["obs"] != "tpn" and not any(w and p in {s.port for s in SHOWS} for p, _, _, w in rows):
+=======
+    if run["on"] and machine["obs"] != "tpn" and not any(w and p in (8004, 8005, 8006, 8007, 8011, 8012, 8013) for p, _, _, w in rows):
+>>>>>>> Stashed changes
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)

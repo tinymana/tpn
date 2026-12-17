@@ -20,7 +20,7 @@ window.TPN = {
   // [picture in img/cast, name, show]
   cast: [
     ['clyde', 'Reverend Clyde', 'church'], ['walter', 'Walter Graves', 'redacted'], ['vivian', 'Vivian Cross', 'redacted'],
-    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
+    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
     ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn'],
     ['skip', 'Skip Static', 'aimtv'], ['deedee', 'Dee Dee Decibel', 'aimtv'], ['lint', 'DJ Lint', 'aimtv']
   ],
@@ -49,6 +49,14 @@ window.TPN = {
     foiled: {
       title: 'FOILED!', color: '#5b2a12', link: 'https://www.youtube.com/@watchtpn/live', action: 'Watch on YouTube',
       about: 'Lenny Leek believes everything. Hank Doubt believes nothing, least of all in Yetis, and will not be discussing his fur. A conspiracy comedy from a secret bunker.'
+    },
+    sports: {
+      title: 'TPN Sports', short: 'Sports', color: '#0b2560', link: 'https://tinymana.github.io/TPN-sports/', action: 'See the scores',
+      about: 'Every sport, every continent, one puppet. Mick Calder reads real scores from all over the world and insists he could still take a penalty.'
+    },
+    psychic: {
+      title: 'Deh Card Don’t Lie', short: 'Psychic', color: '#5a1260', link: 'https://tinymana.github.io/TPN-psychic/', action: 'Pull a card',
+      about: 'Miss Linda reads the tarot, the zodiac and you. Seventy-eight cards, one crystal ball with bad reception, and no patience for your ex. For entertainment only.'
     },
     ppn: {
       title: 'Puppet Philosophy Network', short: 'PPN', color: '#123f27', link: 'https://tinymana.github.io/puppetphilosophy/', action: 'Start an argument',
