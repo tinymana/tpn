@@ -13,6 +13,7 @@ body{margin:0;background:var(--night);color:#fff;font:17px/1.45 B,"Segoe UI",sys
 h1,h2,h3,.d{font:italic 800 30px/1 BC,"Arial Narrow",sans-serif;margin:0}
 p{margin:0}a{color:inherit;text-underline-offset:4px}
 button{font:600 16px/1 B,"Segoe UI",sans-serif;color:#fff;background:#ffffff1c;border:0;min-height:40px;padding:0 16px;cursor:pointer}
+.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;background:#fff;color:var(--navy);font:600 16px/1 B,"Segoe UI",sans-serif;text-decoration:none}.btn:hover{background:var(--ice)}
 button:hover{background:#ffffff33}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--wait);outline-offset:3px}
 .bars{display:flex;height:8px}.bars i{flex:1}
@@ -57,7 +58,7 @@ main{padding:26px var(--gap) 40px}
 #extra>div{padding:30px var(--gap) 34px}#extra h2{margin-bottom:10px}#musicbox{background:#143078}
 #extra p{color:var(--ice);max-width:62ch}#extra .row{margin-top:16px}
 #adlist{margin:12px 0 0;padding:0 0 0 22px;overflow-wrap:anywhere}#adlist li{padding:3px 0}
-#reload{background:var(--wait);color:#1b1500;padding:16px 18px;margin-top:20px}#reload p{color:inherit;margin-bottom:12px}#reload button{background:#1b1500}
+#reload,.note{background:var(--wait);color:#1b1500;padding:16px 18px;margin-top:20px}#extra #reload p,#extra .note p{color:inherit;margin-bottom:12px}#extra #reload button,#extra .note button{background:#1b1500}
 .red{background:var(--red)}.red:hover{background:#f0202b}
 #songs{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:18px 30px}#songs:empty{display:none}
 #songs b{font:italic 800 22px/1.1 BC,"Arial Narrow",sans-serif;display:block}#songs span{color:var(--ice);font-size:15px}#songs audio{display:block;width:100%;height:38px;margin-top:8px}
@@ -91,8 +92,9 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
 </main>
 <section id="extra">
   <div id="adbox"><h2>Commercials</h2><p id="adsay"></p><ol id="adlist"></ol><div class="row"><button id="adopen">Open the commercials folder</button></div>
-    <div id="reload" hidden><p>One last step to turn commercials on: in OBS TPN, open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, then click the round arrow under the list.</p><button id="reloaded">Done</button></div></div>
-  <div id="musicbox"><h2>Music maker</h2><p id="msay"></p><div class="row"><button id="mgo" class="red">Make 10 test songs</button><button id="mstop" hidden>Stop</button></div><ol id="songs"></ol></div>
+    <div id="reload" hidden><p>One last step to load the newest schedule, commercials and AIM TV: in OBS TPN, open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, then click the round arrow under the list.</p><button id="reloaded">Done</button></div>
+    <div id="relist" class="note" hidden><p>Your lineup in OBS doesn't have the overnight show yet. Copy the new one, then in OBS TPN open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, and paste it over everything in the <b>Lineup</b> box.</p><div class="row"><button id="copylist">Copy the new lineup</button><button id="keeplist">Keep mine</button></div></div></div>
+  <div id="musicbox"><h2>AIM TV</h2><p id="msay"></p><div class="row"><a id="watch" class="btn" href="/aimtv/show/" target="_blank" rel="noopener">Watch it here</a><button id="mgo" class="red">Make more songs</button><button id="mstop" hidden>Stop</button></div><ol id="songs"></ol></div>
 </section>
 <section id="pc">
   <div><h3>Graphics card memory</h3><div class="meter" id="gm"><i></i></div><p id="gt">Checking</p></div>
@@ -136,7 +138,7 @@ function draw(){
   const st=$('#steps'),show=busy||S.steps.some(x=>x.state=='failed');st.hidden=!show;
   const sig=JSON.stringify(S.steps);if(st.dataset.s!==sig){st.dataset.s=sig;st.replaceChildren(...S.steps.map(x=>{const l=document.createElement('li');l.className=x.state;l.textContent=x.text;return l}))}
   $('#stopall').hidden=!on||busy;$('#obs').hidden=S.obs=='tpn'||busy;$('#gl').hidden=S.obs=='tpn';$('#golive').checked=S.run.golive;$('#smart').checked=S.run.smart;
-  const [n,...later]=S.slots,bg=`url(art/${/^(weather|church|omar|redacted|ppn)$/.test(n.id)?n.id:'logo'}.webp)`;
+  const [n,...later]=S.slots,bg=`url(art/${{'aim tv':'aimtv'}[n.id]||(/^(weather|church|omar|redacted|ppn)$/.test(n.id)?n.id:'logo')}.webp)`;
   if($('#onair').dataset.b!==bg){$('#onair').dataset.b=bg;$('#onair').style.backgroundImage=bg}
   txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
@@ -146,11 +148,13 @@ function draw(){
   txt($('#ot'),S.obs=='tpn'?'Open. Check its Start Streaming button to see if it\u2019s live.':S.obs=='other'?'Closed. Another OBS is open, and TPN won\u2019t touch it.':'Closed.');
   const al=S.ads,as=$('#adsay');txt(as,al.length?`${al.length==1?'This one plays':'These '+al.length+' take turns,'} right before the next show comes on.`:'Nothing in the folder yet. Put your videos in it (MP4 is best) and they play between shows, taking turns.');
   if($('#adlist').dataset.s!==al.join('|')){$('#adlist').dataset.s=al.join('|');$('#adlist').replaceChildren(...al.map(x=>{const l=document.createElement('li');l.textContent=x.replace(/\.\w+$/,'');return l}))}
-  $('#reload').hidden=S.switcher!='reload';
+  $('#reload').hidden=S.switcher!='reload';$('#relist').hidden=S.lineup!='old'||S.switcher=='reload';
   const mu=S.music,wk=mu.state=='working'||mu.state=='stopping',mins=Math.floor((S.now-mu.since)/60);
-  txt($('#msay'),wk?(mu.state=='stopping'?'Stopping\u2026':mu.text+(mins?`. ${mins} minute${mins==1?'':'s'} so far.`:'\u2026')):mu.text||(mu.songs.length?'Press play to listen.':'Makes 10 original songs on your own graphics card, for free. The first time takes a while because it downloads about 15 GB.'));
-  $('#mgo').hidden=wk||mu.songs.length>=10;txt($('#mgo'),mu.songs.length?'Make the rest':mu.state=='failed'||/carries on/.test(mu.text)?'Keep going':'Make 10 test songs');$('#mstop').hidden=mu.state!='working';
-  for(const x of mu.songs)if(!document.getElementById('g-'+x.id)){const l=document.createElement('li'),t=document.createElement('b'),c=document.createElement('span'),a=document.createElement('audio');l.id='g-'+x.id;t.textContent=x.title;c.textContent=`${x.artist} \u00b7 ${x.kind} \u00b7 made in ${x.took} seconds`;a.controls=true;a.preload='none';a.src=`/songs/${x.id}.mp3`;a.setAttribute('aria-label',x.title);a.onplay=()=>document.querySelectorAll('audio').forEach(o=>o!==a&&o.pause());l.append(t,c,a);$('#songs').append(l)}
+const left=mu.all-mu.songs.length,quiet=mu.songs.filter(x=>!x.voiced).length;$('#watch').hidden=!mu.here||!mu.songs.length;
+  txt($('#msay'),wk?(mu.state=='stopping'?'Stopping\u2026':mu.text+(mins?`. ${mins} minute${mins==1?'':'s'} so far.`:'\u2026')):mu.show?mu.show+'\u2026':mu.state=='failed'||/carries on/.test(mu.text)?mu.text:
+    !mu.songs.length?'Makes the songs for the overnight show on your own graphics card, for free. The first time takes a while because it downloads about 15 GB.':`${mu.songs.length} song${mu.songs.length==1?'':'s'} in the overnight show.`+(left||quiet?` One click makes ${left?left+' more':''}${left&&quiet?' and ':''}${quiet?'records the VJs introducing them':''}.`:' The VJs have an intro for every one.'));
+  $('#mgo').hidden=wk||!(left||quiet)||!!mu.show;txt($('#mgo'),mu.state=='failed'||/carries on/.test(mu.text)?'Keep going':left&&quiet?`Make ${left} song${left==1?'':'s'} and the VJ intros`:left?`Make ${left} more song${left==1?'':'s'}`:'Record the VJ intros');$('#mstop').hidden=mu.state!='working';
+  for(const x of mu.songs)if(!document.getElementById('g-'+x.id)){const l=document.createElement('li'),t=document.createElement('b'),c=document.createElement('span'),a=document.createElement('audio');l.id='g-'+x.id;t.textContent=x.title;c.textContent=`${x.artist} \u00b7 ${x.kind}`;a.controls=true;a.preload='none';a.src=`/songs/${x.id}.mp3`;a.setAttribute('aria-label',x.title);a.onplay=()=>document.querySelectorAll('audio').forEach(o=>o!==a&&o.pause());l.append(t,c,a);$('#songs').append(l)}
   txt($('#dt'),S.drives.map(d=>d[1]==null?d[0]+' isn\u2019t answering':`${d[0]} ${d[1]/1e9>999?(d[1]/1e12).toFixed(1)+' TB':Math.round(d[1]/1e9)+' GB'}`).join(' \u00b7 ')||'Checking');
   const k=JSON.stringify(S.notes);if($('#notes').dataset.s!==k){$('#notes').dataset.s=k;$('#notes').replaceChildren(...(S.notes.length?S.notes:[{text:'Nothing yet.'}]).map(x=>{const l=document.createElement('li');if(x.at){const t=document.createElement('time');t.textContent=time(x.at);l.append(t)}l.append(x.text);return l}))}
 }
@@ -158,6 +162,8 @@ let looking=false;
 async function look(){if(looking)return;looking=true;try{const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});S=await r.json();misses=0;$('#gone').hidden=true;draw()}catch(e){console.warn(e);if(++misses>3)$('#gone').hidden=false}looking=false}
 $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
+const LINEUP='AIM TV | Midnight AIM | 360 | once\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10';
+$('#copylist').onclick=async()=>{try{await navigator.clipboard.writeText(LINEUP);say('Copied. Paste it into the Lineup box in OBS.')}catch(e){$('#report textarea').value=LINEUP;$('#report').hidden=false;$('#report textarea').select()}};$('#keeplist').onclick=()=>press({do:'lineup_ok'});
 $('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};

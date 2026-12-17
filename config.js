@@ -10,20 +10,27 @@ window.TPN = {
   zone: 'America/Los_Angeles',
 
   // Same order and minutes as the Lineup box in the OBS switcher. Change both together.
+  // "once" plays only at the start of the day: the overnight show.
   lineup: [
-    ['redacted', 110], ['weather', 10],
-    ['church', 110], ['weather', 10],
-    ['omar', 101], ['ppn', 9], ['weather', 10]
+    ['aimtv', 360, 'once'],
+    ['redacted', 50], ['weather', 10],
+    ['church', 50], ['weather', 10],
+    ['omar', 41], ['ppn', 9], ['weather', 10]
   ],
 
   // [picture in img/cast, name, show]
   cast: [
     ['clyde', 'Reverend Clyde', 'church'], ['walter', 'Walter Graves', 'redacted'], ['vivian', 'Vivian Cross', 'redacted'],
     ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
-    ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn']
+    ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn'],
+    ['skip', 'Skip Static', 'aimtv'], ['deedee', 'Dee Dee Decibel', 'aimtv'], ['lint', 'DJ Lint', 'aimtv']
   ],
 
   shows: {
+    aimtv: {
+      title: 'AIM TV: Midnight AIM', short: 'AIM TV', color: '#4a0a7a', link: 'https://www.watchaim.live', action: 'Visit AIM TV',
+      about: 'Music all night, from bands that don’t exist. Skip Static, Dee Dee Decibel and DJ Lint drop in to introduce the good ones.'
+    },
     omar: {
       title: 'Omar Knows', color: '#0a4a47', link: 'https://www.omarknows.live', action: 'Ask Omar something',
       about: 'Omar knows everything and can’t wait to prove it. Right now he’s teaching Call of Duty, beginner to pro, until somebody interrupts him with a question.'

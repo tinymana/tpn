@@ -33,7 +33,7 @@ local ad                   -- { show=, gives_up=, started= } while a commercial 
 local last_ad              -- file name of the one that played last
 local ads_ready            -- when the Commercials scene was found or made
 
-local DEFAULT = "REDACTED | REDACTED | 110\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 110\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 101\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10"
+local DEFAULT = "AIM TV | Midnight AIM | 360 | once\nREDACTED | REDACTED | 50\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 50\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 41\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10"
 
 local function say(s) obs.script_log(obs.LOG_INFO, s) end
 local function warn_once(s) if not warned[s] then warned[s] = true; obs.script_log(obs.LOG_WARNING, s) end end
@@ -51,7 +51,7 @@ local function read_lineup(text)
       local title, mins = part[2], tonumber(part[3])
       if #part == 2 and tonumber(title) then title, mins = nil, tonumber(title) end
       if title == nil or title == "" then title = part[1] end
-      list[#list + 1] = { scene = part[1], title = title, mins = mins and math.max(1, math.floor(mins)) }
+      list[#list + 1] = { scene = part[1], title = title, mins = mins and math.max(1, math.floor(mins)), once = (part[4] or ""):lower() == "once" }
     end
   end
   return list
@@ -59,17 +59,29 @@ end
 
 -- The slot that contains time t: which show, its start and end, and its name
 -- for votes, like "2026-12-16 14:00". The lineup starts over at midnight.
+-- Lines marked "once" play on the first pass of the day only (the overnight block).
+local function line_after(i, again)
+  local repeats = false
+  for _, s in ipairs(shows) do if not s.once then repeats = true end end
+  repeat
+    i = i + 1
+    if i > #shows then i, again = 1, true end
+  until not (again and repeats and shows[i].once)
+  return i, again
+end
+
 local function slot_at(t)
   local d = os.date("*t", t)
   local secs = d.hour * 3600 + d.min * 60 + d.sec
-  local start, i = 0, 1
+  local start, i, again = 0, 1, false
   while true do
     local len = (test_mode and 1 or shows[i].mins or block) * 60
     if secs < start + len then
       local key = string.format("%04d-%02d-%02d %02d:%02d", d.year, d.month, d.day, math.floor(start / 3600), math.floor(start / 60) % 60)
       return shows[i], t - secs + start, t - secs + math.min(start + len, 86400), key, i
     end
-    start, i = start + len, i % #shows + 1
+    start = start + len
+    i, again = line_after(i, again)
   end
 end
 
@@ -222,6 +234,34 @@ local function get_ads_ready(now)
   if src then obs.obs_source_release(src); ads_ready = now end
 end
 
+-- Shows this script can set up by itself: a scene with the show's page in it, made the first time it's needed.
+local PAGES = { ["AIM TV"] = "http://127.0.0.1:8020/aimtv/show/" }
+local function make_missing_scene()
+  for _, s in ipairs(shows) do
+    local url = PAGES[s.scene]
+    if url and not scene_exists(s.scene) then
+      local o = obs.obs_data_create()
+      obs.obs_data_set_string(o, "url", url)
+      obs.obs_data_set_int(o, "width", 1920)
+      obs.obs_data_set_int(o, "height", 1080)
+      obs.obs_data_set_bool(o, "reroute_audio", true)      -- Control audio via OBS
+      obs.obs_data_set_bool(o, "shutdown", true)           -- Shutdown source when not visible
+      local src = obs.obs_source_create("browser_source", s.scene .. " page", o, nil)
+      obs.obs_data_release(o)
+      if src == nil then return true end
+      local scene = obs.obs_scene_create(s.scene)
+      if scene then
+        obs.obs_scene_add(scene, src)
+        obs.obs_scene_release(scene)
+        say("Made the " .. s.scene .. " scene")
+      end
+      obs.obs_source_release(src)
+      return true
+    end
+  end
+  return false
+end
+
 local function start_ad(show, now)
   if not ads_on or not ads_ready or now < ads_ready + 3 or not scene_exists(AD_SCENE) then return false end
   local file = next_ad()
@@ -312,7 +352,7 @@ local function tick()
       if show.scene ~= here then break end
     end
   elseif now < slot_ends then
-    if now % 10 == 0 and slot_ends - now > 5 then get_ads_ready(now) end
+    if now % 10 == 0 and slot_ends - now > 5 and not make_missing_scene() then get_ads_ready(now) end
     return
   else
     if hold then return end
@@ -352,6 +392,7 @@ function script_description()
 <p>Changes shows on the clock, with the Up Next screen in between.</p>
 <p>One show per line, in order from midnight. The list repeats to fill the day.<br>
 Write <b>Scene name | Title viewers see | Minutes</b>. The scene name must match OBS exactly.<br>
+Add <b>| once</b> to a line to play it only at the start of the day, like the overnight show.<br>
 Lineup changes start after the show that's on now.</p>]]
 end
 

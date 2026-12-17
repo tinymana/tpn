@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.1"
+VERSION = "1.2"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -19,9 +19,9 @@ LEAD = 5 * 60            # have a show's voices ready this long before it airs
 IDLE = 150               # only close voices nobody has used for this long
 LOAD_LIMIT = 15 * 60     # the first start can download the voice model
 HUNG = 180               # restart voices that stop answering for this long
-DEFAULT_LINEUP = [("REDACTED", "REDACTED", 110), ("Weather", "Your Weather Live", 10), ("Church", "The Church of Claude", 110),
-                  ("Weather", "Your Weather Live", 10), ("Omar", "Omar Knows", 101), ("PPN", "Puppet Philosophy Network", 9),
-                  ("Weather", "Your Weather Live", 10)]
+# (scene, title, minutes, once): "once" plays only on the first pass of the day, so it's the overnight block
+DEFAULT_LINEUP = [("AIM TV", "Midnight AIM", 360, True), ("REDACTED", "REDACTED", 50, False), ("Weather", "Your Weather Live", 10, False), ("Church", "The Church of Claude", 50, False),
+                  ("Weather", "Your Weather Live", 10, False), ("Omar", "Omar Knows", 41, False), ("PPN", "Puppet Philosophy Network", 9, False), ("Weather", "Your Weather Live", 10, False)]
 
 
 def log(*a):
@@ -158,9 +158,9 @@ NEWS.args, NEWS.check = ["-m", "newsroom.start"], "/api/state"
 ALL = SHOWS + [NEWS]
 BY = {s.id: s for s in ALL}
 
-run = {"on": False, "smart": True, "golive": True, "newsroom": False}
+run = {"on": False, "smart": True, "golive": True, "newsroom": False, "mylist": False}
 steps = []                  # what the big button is doing right now
-machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": ""}
+machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": "", "lineup": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
 
 
@@ -199,7 +199,7 @@ def obs_lineup():
             continue
         num = next((x for x in part[1:] if re.fullmatch(r"\d+(\.\d+)?", x)), None)
         title = part[1] if len(part) > 1 and part[1] and part[1] != num else part[0]
-        out.append((part[0], title, max(1, int(float(num))) if num else 120))
+        out.append((part[0], title, max(1, int(float(num))) if num else 120, any(x.lower() == "once" for x in part[2:])))
     return out or None
 
 
@@ -211,9 +211,11 @@ def slots(now=None, count=8):
     now = now or time.time()
     d = time.localtime(now)
     midnight = time.mktime((d.tm_year, d.tm_mon, d.tm_mday, 0, 0, 0, 0, 0, -1))
+    plan = list(lineup)
+    again = [x for x in plan if not x[3]] or plan
     out, t, i, day_end = [], midnight, 0, midnight + 86400
     while len(out) < count:
-        scene, title, mins = lineup[i % len(lineup)]
+        scene, title, mins, _ = plan[i] if i < len(plan) else again[(i - len(plan)) % len(again)]
         end = min(t + mins * 60, day_end)
         if end > now:
             out.append((scene.lower(), title, t, end))
@@ -293,6 +295,7 @@ def look_at_pc():
             l = obs_lineup()
             if l:
                 lineup[:] = l
+            machine["lineup"] = "old" if l and not run["mylist"] and not any(x[0].lower() == "aim tv" for x in l) else ""
         except Exception as e:
             log("PC check:", e)
         time.sleep(8)
@@ -639,15 +642,70 @@ class Stopped(Exception):
     pass
 
 
-def songs():
-    out = []
-    for p in sorted(glob.glob(os.path.join(SONGS, "*.json"))):
+AIM = os.path.join(HERE, "aimtv")                       # the AIM TV show, kept up to date from its own project
+INTROS = os.path.join(MUSIC, "intros")
+AIM_HOME = "https://raw.githubusercontent.com/tinymana/mmtv/main/"
+aim = {"state": "", "files": {}, "catalog": []}
+
+
+def read_json(p, other):
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return other
+
+
+def sha(p):
+    try:
+        with open(p, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return ""
+
+
+def get_show():
+    """Downloads whatever changed in the AIM TV show. The new version is only used once every file is here."""
+    aim["files"] = read_json(os.path.join(AIM, "files.json"), {}); aim["catalog"] = read_json(os.path.join(AIM, "show", "songs.json"), [])
+    while True:
         try:
-            with open(p, encoding="utf-8") as f:
-                out.append(json.load(f))
-        except (OSError, ValueError):
-            pass
+            files = json.loads(fetch(AIM_HOME + "show/files.json"))
+            if not all(re.fullmatch(r"(?:[\w-]+/)+[\w.-]+", p) and ".." not in p for p in files):
+                raise ValueError("the file list doesn't look right")
+            old = [p for p, h in files.items() if sha(os.path.join(AIM, *p.split("/"))) != h]
+            for n, p in enumerate(old, 1):
+                aim["state"] = f"Getting the AIM TV show ({n} of {len(old)})"
+                data = fetch(AIM_HOME + p)
+                if hashlib.sha1(data).hexdigest() != files[p]:
+                    raise ValueError(p + " didn't arrive whole")
+                to = os.path.join(AIM, *p.split("/")); os.makedirs(os.path.dirname(to), exist_ok=True)
+                with open(to + ".new", "wb") as f:
+                    f.write(data)
+            for p in old:
+                to = os.path.join(AIM, *p.split("/")); os.replace(to + ".new", to)
+            with open(os.path.join(AIM, "files.json"), "w", encoding="utf-8") as f:
+                json.dump(files, f)
+            aim["files"] = files; aim["catalog"] = read_json(os.path.join(AIM, "show", "songs.json"), [])
+            if old: log("AIM TV show: got", len(old), "files")
+            aim["state"] = ""
+            time.sleep(1800)
+        except Exception as e:
+            log("AIM TV show:", repr(e)); aim["state"] = "" if aim["files"] else "Can't get the AIM TV show right now. Trying again soon."
+            time.sleep(60)
+
+
+def songs():
+    """The songs that are made, with their band names from the catalog."""
+    out = []
+    for s in aim["catalog"]:
+        p = os.path.join(SONGS, s["id"])
+        if os.path.exists(p + ".mp3"):
+            out.append({**{k: s[k] for k in ("id", "title", "artist", "album", "kind", "vj")}, "seconds": s["seconds"], "took": read_json(p + ".json", {}).get("took"), "voiced": os.path.exists(os.path.join(INTROS, s["id"] + ".mp3"))})
     return out
+
+
+def playlist():
+    return {"songs": [{**s, "url": f"/songs/{s['id']}.mp3", "intro": f"/intros/{s['id']}.mp3" if s["voiced"] else None} for s in songs()], "opens": {"skip": "voices/skip-open.mp3"}}
 
 
 def find_uv():
@@ -701,6 +759,8 @@ def stop_music():
 def make_music():
     if music["state"] in ("working", "stopping"):
         return
+    if not aim["catalog"]:
+        music.update(state="failed", text=aim["state"] or "The AIM TV show is still downloading. Try again in a minute."); return
     music.update(state="working", text="Getting ready", since=time.time())
     book, code = os.path.join(LOGS, "music.txt"), os.path.join(MUSIC, "ACE-Step")
     try:
@@ -734,6 +794,7 @@ def make_music():
         limit = time.time() + 300
         while machine["gpu"] and machine["gpu"][1] - machine["gpu"][0] < 7000 and time.time() < limit:
             say_music("Waiting for room on the graphics card"); time.sleep(5)
+        catalog = os.path.join(AIM, "show", "songs.json")
         result = {}
 
         def hear(m):
@@ -741,11 +802,18 @@ def make_music():
             if "failed" in m: result["why"] = m["failed"]
             if "skipped" in m: note(f"The music maker skipped {m['skipped']}: {m['why']}")
             if m.get("done"): result["ok"] = True
+        # the VJs first: they're quick, and they use Weather's voice maker
+        spot = find_weather()
+        if spot and os.path.exists(spot[1]):
+            say_music("Waking up the VJs")
+            job([spot[1], os.path.join(AIM, "show", "make_vj.py"), catalog, os.path.join(AIM, "show", "voices"), INTROS], spot[0], spot[2], book, hear, music_proc)
+            if not result.get("ok"): note("The VJ intros didn't all record. " + result.get("why", ""))
+            result.clear()
         say_music("Loading the music maker")
-        job([py, os.path.join(HERE, "make_songs.py"), os.path.join(HERE, "songs.json"), SONGS], code,
+        job([py, os.path.join(AIM, "show", "make_songs.py"), catalog, SONGS], code,
             {"HF_HOME": os.path.join(MUSIC, "models"), "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "GRADIO_ANALYTICS_ENABLED": "False", "ACESTEP_DISABLE_TQDM": "1"}, book, hear, music_proc)
         if result.get("ok"):
-            say_music("Your test songs are ready", "done"); note("The test songs are ready.")
+            say_music("All the songs and VJ intros are ready", "done"); note("The new songs are ready. AIM TV adds them by itself.")
         else:
             say_music((result.get("why") or "The music maker stopped early.") + " Press Copy problem report and send it to Claude.", "failed")
     except Stopped:
@@ -983,6 +1051,7 @@ def act(body):
     elif what == "music_stop": stop_music()
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
+    elif what == "lineup_ok": run["mylist"] = True; machine["lineup"] = ""; save_state()
     elif s is NEWS and what == "start": run["newsroom"] = True; save_state(); s.problem = ""; s.fails.clear(); s.retry_at = 0.0; background(start_newsroom)
     elif s is NEWS and what == "stop": run["newsroom"] = False; save_state(); background(stop, s)
     elif s is NEWS and what == "restart": background(restart, s)
@@ -1008,7 +1077,7 @@ def picture():
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs()}, "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
@@ -1030,7 +1099,7 @@ def report():
 
 # ---------------------------------------------------------------- the page
 
-TYPES = {".html": "text/html; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2", ".ico": "image/x-icon"}
+TYPES = {".html": "text/html; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2", ".ico": "image/x-icon", ".js": "text/javascript; charset=utf-8", ".json": "application/json", ".glb": "model/gltf-binary"}
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -1058,6 +1127,20 @@ class Page(http.server.BaseHTTPRequestHandler):
         if path == "/api/report": return self.send(200, report(), "text/plain; charset=utf-8")
         m = re.fullmatch(r"/songs/([\w-]+\.mp3)", path)
         if m: return self.song(os.path.join(SONGS, m[1]))
+        m = re.fullmatch(r"/intros/([\w-]+\.mp3)", path)
+        if m: return self.song(os.path.join(INTROS, m[1]))
+        if path == "/aimtv": path = "/aimtv/"
+        if path in ("/aimtv/", "/aimtv/show"):
+            self.send_response(302); self.send_header("Location", "/aimtv/show/"); self.send_header("Content-Length", "0"); return self.end_headers()
+        if path == "/aimtv/show/playlist.json": return self.send(200, playlist())
+        if path.startswith("/aimtv/"):
+            f = path[7:] + ("index.html" if path.endswith("/") else "")
+            if f not in aim["files"]: return self.send(404, {"error": "not found"})
+            p = os.path.join(AIM, *f.split("/"))
+            if f.endswith(".mp3"): return self.song(p)
+            try:
+                with open(p, "rb") as h: return self.send(200, h.read(), TYPES.get(os.path.splitext(f)[1], "application/octet-stream"))
+            except OSError: return self.send(404, {"error": "not found"})
         name = "page.html" if path == "/" else path.lstrip("/")
         if not re.fullmatch(r"(art/)?[\w-]+\.\w+", name) or os.path.splitext(name)[1] not in TYPES:
             return self.send(404, {"error": "not found"})
@@ -1124,7 +1207,7 @@ def main():
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)
-    background(new_switcher)
+    background(new_switcher); background(get_show)
     for d in ("C:\\", "D:\\") if WIN else ("/",):
         background(look_at_drive, d)
     background(find_shows); background(look_at_pc); background(watch); background(check_updates)

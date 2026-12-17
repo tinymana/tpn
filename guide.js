@@ -9,8 +9,9 @@ function secondsIntoDay(ms, zone) {
 function programAt(ms, cfg) {
   ms = Math.floor(ms / 1000) * 1000
   const day = secondsIntoDay(ms, cfg.zone)
+  const all = cfg.lineup, again = all.filter(x => !x[2]).length ? all.filter(x => !x[2]) : all      // "once" lines play on the first pass of the day only
   for (let i = 0, t = 0; ; i++) {
-    const [show, mins] = cfg.lineup[i % cfg.lineup.length], next = t + mins * 60
+    const [show, mins] = i < all.length ? all[i] : again[(i - all.length) % again.length], next = t + mins * 60
     if (day < next) return { show, start: ms - (day - t) * 1000, end: ms + (Math.min(next, 86400) - day) * 1000 }
     t = next
   }
