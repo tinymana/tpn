@@ -466,5 +466,44 @@
   "key": "B major",
   "seconds": 16,
   "lyrics": "[Chorus]\nUp, down, all around the town\nRing that bell, it's going down!\nGoldberg's Billions!"
+ },
+ {
+  "id": "morning-1",
+  "scene": "Morning",
+  "name": "Breakfast and Breakups",
+  "title": "Breakfast and Breakups theme, version 1",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "smooth 1970s soul morning show theme, wah guitar, warm horns, rhodes piano, velvet female lead vocal, backup singers, sunny big ending",
+  "bpm": 108,
+  "key": "F major",
+  "seconds": 17,
+  "lyrics": "[Chorus]\nButter in the pan, love down the drain\nGood morning, sugar, let's start again!\nBreakfast and Breakups!"
+ },
+ {
+  "id": "morning-2",
+  "scene": "Morning",
+  "name": "Breakfast and Breakups",
+  "title": "Breakfast and Breakups theme, version 2",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "retro 1960s kitchen show theme, bossa nova guitar, flute, finger snaps, playful sultry female vocal, bright brass button ending",
+  "bpm": 108,
+  "key": "F major",
+  "seconds": 17,
+  "lyrics": "[Chorus]\nButter in the pan, love down the drain\nGood morning, sugar, let's start again!\nBreakfast and Breakups!"
+ },
+ {
+  "id": "morning-3",
+  "scene": "Morning",
+  "name": "Breakfast and Breakups",
+  "title": "Breakfast and Breakups theme, version 3",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "smooth 1970s soul morning show theme, wah guitar, warm horns, rhodes piano, velvet female lead vocal, backup singers, sunny big ending",
+  "bpm": 108,
+  "key": "F major",
+  "seconds": 17,
+  "lyrics": "[Chorus]\nButter in the pan, love down the drain\nGood morning, sugar, let's start again!\nBreakfast and Breakups!"
  }
 ]
