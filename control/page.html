@@ -53,6 +53,14 @@ main{padding:26px var(--gap) 40px}
 .more{color:var(--ice);overflow-wrap:anywhere}.problem .more{color:#ffb3b7}
 .btns{display:flex;gap:8px;justify-content:end}
 .new{background:var(--wait);color:#1b1500}.new:hover{background:#ffe04d}
+#extra{display:grid;grid-template-columns:minmax(280px,5fr) 8fr;background:var(--navy)}
+#extra>div{padding:30px var(--gap) 34px}#extra h2{margin-bottom:10px}#musicbox{background:#143078}
+#extra p{color:var(--ice);max-width:62ch}#extra .row{margin-top:16px}
+#adlist{margin:12px 0 0;padding:0 0 0 22px;overflow-wrap:anywhere}#adlist li{padding:3px 0}
+#reload{background:var(--wait);color:#1b1500;padding:16px 18px;margin-top:20px}#reload p{color:inherit;margin-bottom:12px}#reload button{background:#1b1500}
+.red{background:var(--red)}.red:hover{background:#f0202b}
+#songs{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:18px 30px}#songs:empty{display:none}
+#songs b{font:italic 800 22px/1.1 BC,"Arial Narrow",sans-serif;display:block}#songs span{color:var(--ice);font-size:15px}#songs audio{display:block;width:100%;height:38px;margin-top:8px}
 /* the PC */
 #pc{display:grid;grid-template-columns:repeat(4,1fr);background:var(--deep);padding:22px var(--gap);gap:22px 36px}
 #pc h3{font-size:22px;margin-bottom:6px}#pc p{color:var(--ice)}
@@ -62,7 +70,7 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
 #msg{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#fff;color:var(--navy);font-weight:600;padding:14px 22px;max-width:min(640px,92vw);z-index:5}
 #gone{position:fixed;inset:0;background:var(--night);display:grid;place-content:center;text-align:center;gap:14px;padding:30px;z-index:9}#gone h2{font-size:48px}
 #report{position:fixed;inset:6vh 6vw;z-index:8;background:#fff;color:#071233;padding:20px;display:flex;flex-direction:column;gap:12px}#report textarea{flex:1;font:13px/1.4 ui-monospace,Consolas,monospace;color:inherit;background:#eef2ff;border:0;padding:12px}#report button{background:var(--navy);align-self:end}
-@media(max-width:980px){#desk{grid-template-columns:1fr}#pc{grid-template-columns:1fr 1fr}.show{grid-template-columns:112px 1fr}.more,.btns{grid-column:1/-1;justify-content:start}#next li:nth-child(n+4){display:none}#next{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:980px){#extra,#songs{grid-template-columns:1fr}#desk{grid-template-columns:1fr}#pc{grid-template-columns:1fr 1fr}.show{grid-template-columns:112px 1fr}.more,.btns{grid-column:1/-1;justify-content:start}#next li:nth-child(n+4){display:none}#next{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:560px){#pc,footer{grid-template-columns:1fr}#next li:first-child{padding-left:14px}header .d:not(#clock){font-size:22px}header img{width:56px}}
 @media(prefers-reduced-motion:reduce){#steps .doing::before{animation:none}.meter i{transition:none}}
 </style></head><body>
@@ -78,13 +86,18 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
   <div id="onair"><span class="d" id="tab">ON THE SCHEDULE NOW</span><div id="show"><h2></h2><p></p></div><ol id="next"></ol></div>
 </section>
 <main>
-  <div class="head"><h2>Show voices</h2><label title="Turn this off before you press Next show now in OBS"><input type="checkbox" id="smart"> Only run the voices the schedule needs (stops the graphics card jamming)</label></div>
+  <div class="head"><h2>On this PC</h2><label title="Turn this off before you press Next show now in OBS"><input type="checkbox" id="smart"> Only run the voices the schedule needs (stops the graphics card jamming)</label></div>
   <div id="shows"></div>
 </main>
+<section id="extra">
+  <div id="adbox"><h2>Commercials</h2><p id="adsay"></p><ol id="adlist"></ol><div class="row"><button id="adopen">Open the commercials folder</button></div>
+    <div id="reload" hidden><p>One last step to turn commercials on: in OBS TPN, open <b>Tools &gt; Scripts</b>, click <b>tpn_switcher.lua</b>, then click the round arrow under the list.</p><button id="reloaded">Done</button></div></div>
+  <div id="musicbox"><h2>Music maker</h2><p id="msay"></p><div class="row"><button id="mgo" class="red">Make 10 test songs</button><button id="mstop" hidden>Stop</button></div><ol id="songs"></ol></div>
+</section>
 <section id="pc">
   <div><h3>Graphics card memory</h3><div class="meter" id="gm"><i></i></div><p id="gt">Checking</p></div>
   <div><h3>OBS TPN</h3><p id="ot">Checking</p></div>
-  <div><h3>REDACTED and PPN</h3><p id="rt">They play from the web, so there's nothing to start.</p></div>
+  <div><h3>PPN</h3><p>Plays from the web, so there's nothing to start.</p></div>
   <div><h3>Free space</h3><p id="dt">Checking</p></div>
 </section>
 <footer><div><h3>What just happened</h3><ol id="notes"></ol></div><div class="row"><button id="rep">Copy problem report</button><a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a><a href="https://www.youtube.com/@watchtpn/live" target="_blank" rel="noopener">Watch TPN</a></div></footer>
@@ -101,11 +114,13 @@ function rowFor(s){
   let r=document.getElementById('s-'+s.id);if(r)return r;
   r=document.createElement('div');r.id='s-'+s.id;
   r.innerHTML='<img alt=""><div><h3></h3><div class="st"></div></div><p class="more"></p><div class="btns"><button class="new">Get new voices</button><button class="a"></button><button class="b">Restart</button></div>';
-  r.querySelector('img').src='art/'+s.id+'.webp';r.querySelector('h3').textContent=s.name;
+  r.querySelector('img').src='art/'+(s.id=='newsroom'?'redacted':s.id)+'.webp';r.querySelector('h3').textContent=s.name;
   r.querySelector('.new').onclick=()=>press({do:'update',show:s.id});r.querySelector('.b').onclick=()=>press({do:'restart',show:s.id});
   r.querySelector('.a').onclick=e=>press({do:e.currentTarget.dataset.do,show:s.id});$('#shows').append(r);return r}
 function details(s){
-  if(!s.found)return'Not installed on this PC.';if(s.problem)return s.problem;if(s.busy)return s.busy+'\u2026';
+  if(s.problem&&!s.busy)return s.problem;if(s.busy)return s.busy+'\u2026';
+  if(s.id=='newsroom')return s.state=='ready'?'Writes up to 3 new scenes a day with your Claude and ElevenLabs keys.':s.state=='starting'?'Starting\u2026':s.found?'Off. REDACTED still plays from its website.':'The copy on your D drive won\u2019t open. Start makes a fresh one on C and brings your stories and keys over.';
+  if(!s.found)return'Not installed on this PC.';
   if(s.state=='starting')return s.last&&!/^\d+%|it\/s/.test(s.last)?s.last:'This takes about a minute.';
   if(s.state=='stuck')return'It restarts by itself if this lasts 3 minutes.';
   if(s.state=='ready'){const a=[];if(s.in_use)a.push('In use by a show right now');const t=s.stats;
@@ -126,10 +141,16 @@ function draw(){
   txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
   for(const s of S.shows){const r=rowFor(s);r.className='show '+s.state;txt(r.querySelector('.st'),s.busy?'Updating':WORD[s.state]);txt(r.querySelector('.more'),details(s));
-    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||!s.found;r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.new').hidden=!s.update||!!s.busy}
+    const up=['ready','starting','stuck'].includes(s.state),a=r.querySelector('.a');a.dataset.do=up?'stop':'start';txt(a,up?'Stop':'Start');a.disabled=!!s.busy||(!s.found&&s.id!='newsroom');r.querySelector('.b').hidden=!up;r.querySelector('.b').disabled=!!s.busy;r.querySelector('.new').hidden=!s.update||!!s.busy}
   const g=S.gpu;if(g){const p=g[0]/g[1];$('#gm i').style.width=p*100+'%';$('#gm').classList.toggle('hot',p>.92);txt($('#gt'),`${(g[0]/1024).toFixed(1)} of ${(g[1]/1024).toFixed(0)} GB, ${g[2]}% busy`)}else txt($('#gt'),'Can\u2019t read the graphics card.');
   txt($('#ot'),S.obs=='tpn'?'Open. Check its Start Streaming button to see if it\u2019s live.':S.obs=='other'?'Closed. Another OBS is open, and TPN won\u2019t touch it.':'Closed.');
-  txt($('#rt'),S.newsroom?'PPN plays from the web. The REDACTED newsroom is running on this PC.':'PPN plays from the web. The REDACTED newsroom isn\u2019t running on this PC, so use its website address in OBS.');
+  const al=S.ads,as=$('#adsay');txt(as,al.length?`${al.length==1?'This one plays':'These '+al.length+' take turns,'} right before the next show comes on.`:'Nothing in the folder yet. Put your videos in it (MP4 is best) and they play between shows, taking turns.');
+  if($('#adlist').dataset.s!==al.join('|')){$('#adlist').dataset.s=al.join('|');$('#adlist').replaceChildren(...al.map(x=>{const l=document.createElement('li');l.textContent=x.replace(/\.\w+$/,'');return l}))}
+  $('#reload').hidden=S.switcher!='reload';
+  const mu=S.music,wk=mu.state=='working'||mu.state=='stopping',mins=Math.floor((S.now-mu.since)/60);
+  txt($('#msay'),wk?(mu.state=='stopping'?'Stopping\u2026':mu.text+(mins?`. ${mins} minute${mins==1?'':'s'} so far.`:'\u2026')):mu.text||(mu.songs.length?'Press play to listen.':'Makes 10 original songs on your own graphics card, for free. The first time takes a while because it downloads about 15 GB.'));
+  $('#mgo').hidden=wk||mu.songs.length>=10;txt($('#mgo'),mu.songs.length?'Make the rest':mu.state=='failed'||/carries on/.test(mu.text)?'Keep going':'Make 10 test songs');$('#mstop').hidden=mu.state!='working';
+  for(const x of mu.songs)if(!document.getElementById('g-'+x.id)){const l=document.createElement('li'),t=document.createElement('b'),c=document.createElement('span'),a=document.createElement('audio');l.id='g-'+x.id;t.textContent=x.title;c.textContent=`${x.artist} \u00b7 ${x.kind} \u00b7 made in ${x.took} seconds`;a.controls=true;a.preload='none';a.src=`/songs/${x.id}.mp3`;a.setAttribute('aria-label',x.title);a.onplay=()=>document.querySelectorAll('audio').forEach(o=>o!==a&&o.pause());l.append(t,c,a);$('#songs').append(l)}
   txt($('#dt'),S.drives.map(d=>d[1]==null?d[0]+' isn\u2019t answering':`${d[0]} ${d[1]/1e9>999?(d[1]/1e12).toFixed(1)+' TB':Math.round(d[1]/1e9)+' GB'}`).join(' \u00b7 ')||'Checking');
   const k=JSON.stringify(S.notes);if($('#notes').dataset.s!==k){$('#notes').dataset.s=k;$('#notes').replaceChildren(...(S.notes.length?S.notes:[{text:'Nothing yet.'}]).map(x=>{const l=document.createElement('li');if(x.at){const t=document.createElement('time');t.textContent=time(x.at);l.append(t)}l.append(x.text);return l}))}
 }
@@ -137,6 +158,7 @@ let looking=false;
 async function look(){if(looking)return;looking=true;try{const r=await fetch('/api/state',{cache:'no-store',signal:AbortSignal.timeout(6000)});S=await r.json();misses=0;$('#gone').hidden=true;draw()}catch(e){console.warn(e);if(++misses>3)$('#gone').hidden=false}looking=false}
 $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
+$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
 $('#report button').onclick=()=>$('#report').hidden=true;

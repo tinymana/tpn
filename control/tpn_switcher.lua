@@ -1,0 +1,428 @@
+--[[
+  TPN SWITCHER - The Puppet Network
+  Changes OBS scenes on the clock, with an "Up Next" screen in between.
+  Commercials play from a folder of videos, right before the Up Next screen.
+  Tiny Mana Studios
+
+  Add it in OBS: Tools > Scripts > + > tpn_switcher.lua
+
+  The lineup starts at midnight and repeats until the day is full, so a show
+  airs at the same times every day. If OBS restarts, the right show comes back.
+]]
+local obs = obslua
+
+-- settings (edited in the Scripts window)
+local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
+local test_mode = false
+
+-- what is happening now
+local slot_ends = 0       -- when the show on air is due to finish
+local line = 0            -- which line of the lineup is on (a show can be on several)
+local bump                -- { show=, key=, ends= } while the Up Next screen is up
+local preloaded           -- { source= } scene warming up off air
+local want_skip = false
+local jingle = 0           -- which jingle played last; jingle-1.mp3, jingle-2.mp3 and so on take turns
+local warned = {}
+local hotkey = obs.OBS_INVALID_HOTKEY_ID
+
+-- commercials: any videos in this folder take turns between shows
+local AD_SCENE, AD_SOURCE = "Commercials", "TPN Commercial"
+local AD_LONGEST = 180     -- seconds; a longer video is cut off here so the schedule holds
+local ads_on, ad_dir = true, ""
+local ad                   -- { show=, gives_up=, started= } while a commercial is on
+local last_ad              -- file name of the one that played last
+local ads_ready            -- when the Commercials scene was found or made
+
+local DEFAULT = "REDACTED | REDACTED | 110\nWeather | Your Weather Live | 10\nChurch | The Church of Claude | 110\nWeather | Your Weather Live | 10\nOmar | Omar Knows | 101\nPPN | Puppet Philosophy Network | 9\nWeather | Your Weather Live | 10"
+
+local function say(s) obs.script_log(obs.LOG_INFO, s) end
+local function warn_once(s) if not warned[s] then warned[s] = true; obs.script_log(obs.LOG_WARNING, s) end end
+local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+
+---------------------------------------------------------------- the schedule
+
+local function read_lineup(text)
+  local list = {}
+  for line in (text .. "\n"):gmatch("(.-)\r?\n") do
+    line = trim(line)
+    if line ~= "" and line:sub(1, 1) ~= "#" then
+      local part = {}
+      for v in (line .. "|"):gmatch("(.-)|") do part[#part + 1] = trim(v) end
+      local title, mins = part[2], tonumber(part[3])
+      if #part == 2 and tonumber(title) then title, mins = nil, tonumber(title) end
+      if title == nil or title == "" then title = part[1] end
+      list[#list + 1] = { scene = part[1], title = title, mins = mins and math.max(1, math.floor(mins)) }
+    end
+  end
+  return list
+end
+
+-- The slot that contains time t: which show, its start and end, and its name
+-- for votes, like "2026-12-16 14:00". The lineup starts over at midnight.
+local function slot_at(t)
+  local d = os.date("*t", t)
+  local secs = d.hour * 3600 + d.min * 60 + d.sec
+  local start, i = 0, 1
+  while true do
+    local len = (test_mode and 1 or shows[i].mins or block) * 60
+    if secs < start + len then
+      local key = string.format("%04d-%02d-%02d %02d:%02d", d.year, d.month, d.day, math.floor(start / 3600), math.floor(start / 60) % 60)
+      return shows[i], t - secs + start, t - secs + math.min(start + len, 86400), key, i
+    end
+    start, i = start + len, i % #shows + 1
+  end
+end
+
+local function find_show(name)
+  name = trim(name or ""):lower()
+  if name == "" then return nil end
+  for n, s in ipairs(shows) do
+    if s.scene:lower() == name or s.title:lower() == name then return s, n end
+  end
+end
+
+-- Viewer votes. vote.txt sits beside this script and holds two lines:
+--   the winning scene name
+--   the start of the slot it won, like 2026-12-16 14:00
+-- It only counts for that one slot, so an old vote can never replay.
+local function voted_show(key)
+  local f = io.open(script_path() .. "vote.txt", "r")
+  if not f then return nil end
+  local name, when = f:read("*l"), f:read("*l")
+  f:close()
+  if name and when and trim(when) == key then return find_show(name) end
+end
+
+---------------------------------------------------------------- OBS helpers
+
+local function scene_exists(name)
+  if name == "" then return false end
+  local src = obs.obs_get_source_by_name(name)
+  if src == nil then return false end
+  local ok = obs.obs_scene_from_source(src) ~= nil
+  obs.obs_source_release(src)
+  return ok
+end
+
+-- what viewers see right now, even if someone changed the scene by hand
+local function current_scene()
+  local src = obs.obs_frontend_get_current_scene()
+  if src == nil then return "" end
+  local name = obs.obs_source_get_name(src)
+  obs.obs_source_release(src)
+  return name
+end
+
+local function go_to(name)
+  local src = obs.obs_get_source_by_name(name)
+  if src == nil then return false end
+  obs.obs_frontend_set_current_scene(src)
+  obs.obs_source_release(src)
+  return true
+end
+
+-- Start loading the next show's page while the Up Next screen is still on air,
+-- so viewers never see it load. Off-air scenes make no sound on the stream.
+local function preload(name)
+  if preloaded then return end
+  local src = obs.obs_get_source_by_name(name)
+  if src == nil then return end
+  obs.obs_source_inc_showing(src)
+  preloaded = { source = src }
+end
+
+local function end_preload()
+  if not preloaded then return end
+  obs.obs_source_dec_showing(preloaded.source)
+  obs.obs_source_release(preloaded.source)
+  preloaded = nil
+end
+
+local function js(s) return '"' .. s:gsub('[%c]', ' '):gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('<', '\\u003c') .. '"' end
+
+-- jingle-1.mp3 one time, jingle-2.mp3 the next. Add jingle-3.mp3 and it joins in.
+local function next_jingle()
+  local f = io.open(script_path() .. "jingle-" .. (jingle + 1) .. ".mp3", "rb")
+  if f then f:close(); jingle = jingle + 1 else jingle = 1 end
+  return jingle
+end
+
+-- Tells up-next.html what is next. A vote that lands later still wins its block.
+local function write_bumper(show, ends)
+  local f = io.open(script_path() .. "now.js", "w")
+  if not f then return warn_once("Could not write now.js beside the script. Move the TPN folder somewhere you can save files, like Documents.") end
+  local later, t = {}, slot_ends
+  for _ = 1, 3 do
+    local s, starts, stops, key = slot_at(t)
+    s = voted_show(key) or s
+    later[#later + 1] = string.format("{title:%s,at:%d}", js(s.title), starts * 1000)
+    t = stops
+  end
+  f:write(string.format("window.TPN={next:%s,starts:%d,jingle:%d,later:[%s]};\n", js(show.title), ends * 1000, next_jingle(), table.concat(later, ",")))
+  f:close()
+end
+
+---------------------------------------------------------------- commercials
+
+local VIDEO = { mp4 = true, mov = true, mkv = true, webm = true, m4v = true, avi = true }
+
+local function ad_files()
+  local list = {}
+  if ad_dir == "" then return list end
+  local d = obs.os_opendir(ad_dir)
+  if d == nil then return list end
+  local e = obs.os_readdir(d)
+  while e do
+    local ext = e.d_name:match("%.(%w+)$")
+    if not e.directory and ext and VIDEO[ext:lower()] and e.d_name:sub(1, 1) ~= "." then list[#list + 1] = e.d_name end
+    e = obs.os_readdir(d)
+  end
+  obs.os_closedir(d)
+  table.sort(list)
+  return list
+end
+
+-- the one after the last one played, so they all take turns
+local function next_ad()
+  local list = ad_files()
+  if #list == 0 then return nil end
+  if last_ad == nil then return list[os.time() % #list + 1] end
+  for _, f in ipairs(list) do if f > last_ad then return f end end
+  return list[1]
+end
+
+-- Makes the Commercials scene, with the video filling the screen.
+-- Never in the same tick as a switch to it: OBS locks up if a script adds a scene and jumps to it at once.
+local function ad_source()
+  local src = obs.obs_get_source_by_name(AD_SOURCE)
+  if src == nil then
+    src = obs.obs_source_create("ffmpeg_source", AD_SOURCE, nil, nil)
+    if src == nil then return nil end
+  end
+  local held = obs.obs_get_source_by_name(AD_SCENE)
+  local scene = held and obs.obs_scene_from_source(held)
+  local made
+  if held == nil then made = obs.obs_scene_create(AD_SCENE); scene = made end
+  if scene and obs.obs_scene_find_source(scene, AD_SOURCE) == nil then
+    local item = obs.obs_scene_add(scene, src)
+    local info, size = obs.obs_video_info(), obs.vec2()
+    obs.obs_get_video_info(info)
+    size.x, size.y = info.base_width, info.base_height
+    obs.obs_sceneitem_set_bounds_type(item, obs.OBS_BOUNDS_SCALE_INNER)
+    obs.obs_sceneitem_set_bounds(item, size)
+  end
+  if made then obs.obs_scene_release(made) end
+  if held then obs.obs_source_release(held) end
+  return src
+end
+
+local function get_ads_ready(now)
+  if not ads_on or (ads_ready and scene_exists(AD_SCENE)) or #ad_files() == 0 then return end
+  local src = ad_source()
+  if src then obs.obs_source_release(src); ads_ready = now end
+end
+
+local function start_ad(show, now)
+  if not ads_on or not ads_ready or now < ads_ready + 3 or not scene_exists(AD_SCENE) then return false end
+  local file = next_ad()
+  if not file then return false end
+  local src = obs.obs_get_source_by_name(AD_SOURCE)
+  if src == nil then return false end
+  last_ad = file
+  local s = obs.obs_data_create()
+  obs.obs_data_set_bool(s, "is_local_file", true)
+  obs.obs_data_set_string(s, "local_file", ad_dir .. "/" .. file)
+  obs.obs_data_set_bool(s, "looping", false)
+  obs.obs_data_set_bool(s, "restart_on_activate", true)
+  obs.obs_data_set_bool(s, "close_when_inactive", true)
+  obs.obs_data_set_bool(s, "clear_on_media_end", false)
+  obs.obs_source_update(src, s)
+  obs.obs_data_release(s)
+  obs.obs_source_release(src)
+  ad = { show = show, started = now, gives_up = now + AD_LONGEST }
+  go_to(AD_SCENE)
+  say("Commercial: " .. file)
+  return true
+end
+
+-- over when the video ends, when it can't be played, or when it runs too long
+local function ad_over(now)
+  if now >= ad.gives_up then return true end
+  local src = obs.obs_get_source_by_name(AD_SOURCE)
+  if src == nil then return true end
+  local st = obs.obs_source_media_get_state(src)
+  obs.obs_source_release(src)
+  if st == obs.OBS_MEDIA_STATE_ENDED then return now > ad.started end
+  if st == obs.OBS_MEDIA_STATE_PLAYING or st == obs.OBS_MEDIA_STATE_PAUSED then return false end
+  if now - ad.started < 6 then return false end      -- still opening
+  warn_once('Could not play "' .. tostring(last_ad) .. '". Save it as an MP4 and put it back in the folder.')
+  return true
+end
+
+---------------------------------------------------------------- the clock
+
+local function start_show(show, now)
+  if scene_exists(bumper) and bumper_secs > 0 and bumper ~= show.scene then
+    bump = { show = show, ends = now + bumper_secs }
+    write_bumper(show, bump.ends)
+    end_preload()
+    go_to(bumper)
+    say("Up next: " .. show.title)
+  else
+    bump = nil
+    go_to(show.scene)
+    say("On air: " .. show.title)
+  end
+end
+
+local function tick()
+  if #shows == 0 then return end
+  local now = os.time()
+
+  if ad then
+    if current_scene() ~= AD_SCENE then ad = nil return end     -- someone changed the scene by hand
+    if want_skip or ad_over(now) then
+      local show = ad.show
+      want_skip, ad = false, nil
+      start_show(show, now)
+    end
+    return
+  end
+
+  if bump then
+    if now >= bump.ends - preload_secs then preload(bump.show.scene) end
+    if now >= bump.ends then
+      local show = bump.show
+      bump = nil
+      go_to(show.scene)
+      say("On air: " .. show.title)
+      obs.timer_add(release_preload, 3000)
+    end
+    return
+  end
+
+  local show
+  if want_skip then
+    -- play the next show for what is left of this slot
+    want_skip = false
+    local here = current_scene()
+    for _ = 1, #shows do
+      line = line % #shows + 1
+      show = shows[line]
+      if show.scene ~= here then break end
+    end
+  elseif now < slot_ends then
+    if now % 10 == 0 and slot_ends - now > 5 then get_ads_ready(now) end
+    return
+  else
+    if hold then return end
+    local s, _, _, key, n = slot_at(now)
+    line = n
+    show = voted_show(key) or s
+  end
+
+  if not scene_exists(show.scene) then
+    -- try the rest of the lineup rather than going dark
+    warn_once('No scene named "' .. show.scene .. '". Scene names must match the lineup exactly.')
+    show = nil
+    for k = 1, #shows - 1 do
+      local s = shows[(line - 1 + k) % #shows + 1]
+      if scene_exists(s.scene) then show = s; break end
+    end
+    if not show then return end          -- OBS may still be starting up
+  end
+
+  local _, _, stops = slot_at(now)
+  local opening = slot_ends == 0       -- OBS just started: go straight to the show
+  slot_ends = stops
+  if show.scene == current_scene() then say("Staying on " .. show.title) return end
+  if not opening and start_ad(show, now) then return end
+  start_show(show, now)
+end
+
+function release_preload()
+  obs.remove_current_callback()
+  if not bump then end_preload() end
+end
+
+---------------------------------------------------------------- the Scripts window
+
+function script_description()
+  return [[<h2>TPN Switcher</h2>
+<p>Changes shows on the clock, with the Up Next screen in between.</p>
+<p>One show per line, in order from midnight. The list repeats to fill the day.<br>
+Write <b>Scene name | Title viewers see | Minutes</b>. The scene name must match OBS exactly.<br>
+Lineup changes start after the show that's on now.</p>]]
+end
+
+function script_properties()
+  local p = obs.obs_properties_create()
+  obs.obs_properties_add_text(p, "lineup", "Lineup", obs.OBS_TEXT_MULTILINE)
+  obs.obs_properties_add_int(p, "block", "Minutes, if a line has none", 1, 1440, 1)
+  obs.obs_properties_add_text(p, "bumper", "Up Next scene", obs.OBS_TEXT_DEFAULT)
+  obs.obs_properties_add_int(p, "bumper_secs", "Up Next seconds", 0, 120, 1)
+  obs.obs_properties_add_int(p, "preload_secs", "Load next show early (seconds)", 0, 60, 1)
+  obs.obs_properties_add_bool(p, "ads", "Play a commercial between shows")
+  obs.obs_properties_add_path(p, "ad_dir", "Commercials folder", obs.OBS_PATH_DIRECTORY, nil, nil)
+  obs.obs_properties_add_bool(p, "hold", "Hold: stay on this show")
+  obs.obs_properties_add_bool(p, "test", "Test run: every show lasts 1 minute")
+  obs.obs_properties_add_button(p, "skip", "Next show now", function() want_skip = true; return false end)
+  obs.obs_properties_add_button(p, "list", "Print today's schedule in the Script Log", function() print_schedule(); return false end)
+  return p
+end
+
+function script_defaults(s)
+  obs.obs_data_set_default_string(s, "lineup", DEFAULT)
+  obs.obs_data_set_default_int(s, "block", 120)
+  obs.obs_data_set_default_string(s, "bumper", "Up Next")
+  obs.obs_data_set_default_int(s, "bumper_secs", 10)
+  obs.obs_data_set_default_int(s, "preload_secs", 6)
+  obs.obs_data_set_default_bool(s, "ads", true)
+  obs.obs_data_set_default_string(s, "ad_dir", ((os.getenv("USERPROFILE") or os.getenv("HOME") or ""):gsub("\\", "/")) .. "/Videos/TPN Commercials")
+  obs.obs_data_set_default_bool(s, "hold", false)
+  obs.obs_data_set_default_bool(s, "test", false)
+end
+
+function script_update(s)
+  local t = obs.obs_data_get_bool(s, "test")
+  if t ~= test_mode then test_mode = t; slot_ends = 0 end
+  shows = read_lineup(obs.obs_data_get_string(s, "lineup"))
+  block = math.max(1, obs.obs_data_get_int(s, "block"))
+  bumper = trim(obs.obs_data_get_string(s, "bumper"))
+  bumper_secs = obs.obs_data_get_int(s, "bumper_secs")
+  preload_secs = math.min(obs.obs_data_get_int(s, "preload_secs"), bumper_secs)
+  ads_on = obs.obs_data_get_bool(s, "ads")
+  ad_dir = trim(obs.obs_data_get_string(s, "ad_dir")):gsub("[/\\]+$", "")
+  hold = obs.obs_data_get_bool(s, "hold")
+  warned = {}
+end
+
+function print_schedule()
+  if #shows == 0 then return say("The lineup is empty.") end
+  local d = os.date("*t")
+  local t = os.time({ year = d.year, month = d.month, day = d.day, hour = 0 })
+  local lines, day = {}, d.day
+  while os.date("*t", t).day == day and #lines < 60 do
+    local s, _, stops, key = slot_at(t)
+    local v = voted_show(key)
+    lines[#lines + 1] = os.date("%I:%M %p", t):gsub("^0", "") .. "  " .. (v and v.title .. "  (viewer vote)" or s.title)
+    t = stops
+  end
+  say("Today on TPN\n" .. table.concat(lines, "\n"))
+end
+
+function script_load(s)
+  hotkey = obs.obs_hotkey_register_frontend("tpn_next_show", "TPN: next show now", function(pressed) if pressed then want_skip = true end end)
+  local a = obs.obs_data_get_array(s, "tpn_next_show")
+  obs.obs_hotkey_load(hotkey, a)
+  obs.obs_data_array_release(a)
+  obs.timer_add(tick, 1000)
+end
+
+function script_save(s)
+  local a = obs.obs_hotkey_save(hotkey)
+  obs.obs_data_set_array(s, "tpn_next_show", a)
+  obs.obs_data_array_release(a)
+end
+
+function script_unload() end_preload() end

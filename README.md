@@ -22,3 +22,8 @@ A one-button start page for the streaming PC. Install or update it in PowerShell
     irm https://www.thepuppet.network/control/install.ps1 | iex
 
 `control.py` runs on the PC at http://127.0.0.1:8020 and serves `page.html`. It starts the Weather, Church and Omar voice servers when the schedule needs them, restarts them if they stop, and opens OBS with the TPN profile. It reads the lineup from OBS. After any change, run `control/build.sh` and push.
+
+It also:
+- plays commercials: any videos in `Videos\TPN Commercials` take turns between shows (`tpn_switcher.lua` does the switching)
+- makes songs with [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) on the PC's graphics card (`make_songs.py`, `songs.json`)
+- sets up and runs the REDACTED newsroom from the C drive

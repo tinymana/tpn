@@ -1,15 +1,16 @@
 """TPN Control Center: one button that starts the voices, opens OBS for TPN and keeps it all running.
+It also makes the music (ACE-Step), shows which commercials are in rotation and looks after the REDACTED newsroom.
 
 It runs on the streaming PC only and answers only to this PC: http://127.0.0.1:8020
 The desktop icon opens it. Uses nothing outside Python's own library. Tiny Mana Studios.
 """
-import collections, hashlib, http.client, http.server, json, os, re, shutil, subprocess, sys, threading, time, urllib.request, webbrowser
+import collections, glob, hashlib, http.client, http.server, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, urllib.request, webbrowser, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.0"
+VERSION = "1.1"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -91,7 +92,23 @@ def find_omar():
     return shared(["D:\\omar-voice", os.path.join(HOME, "omar-voice")])
 
 
+def find_newsroom():
+    d = first([NEWS_DIR], os.path.join("newsroom", "start.py"))
+    if not d or not os.path.exists(os.path.join(d, WEATHER_PY)):
+        return None
+    data = os.path.join(d, "newsroom_data")
+    try:
+        with open(os.path.join(d, ".tpn-data"), encoding="utf-8") as f:
+            data = f.read().strip() or data
+    except OSError:
+        pass
+    return d, os.path.join(d, WEATHER_PY), {"REDACTED_HOME": data, "REDACTED_NO_BROWSER": "1"}
+
+
 class Show:
+    args = ["server.py"]
+    check = "/health"
+
     def __init__(self, id, name, port, find, base, files):
         self.id, self.name, self.port, self.find, self.base, self.files = id, name, port, find, base, files
         self.proc = None                # the copy this program started
@@ -135,11 +152,15 @@ SHOWS = [
     Show("church", "The Church of Claude", 8005, find_church, "https://www.allhailclaude.com/voice/", ("server.py", "clyde_ref.wav", "darlene_ref.wav")),
     Show("omar", "Omar Knows", 8006, find_omar, "https://www.omarknows.live/voice/", ("server.py", "omar_ref.wav")),
 ]
-BY = {s.id: s for s in SHOWS}
+NEWS_DIR = os.path.join(HOME, "redacted")
+NEWS = Show("newsroom", "REDACTED newsroom", 8010, find_newsroom, None, ())
+NEWS.args, NEWS.check = ["-m", "newsroom.start"], "/api/state"
+ALL = SHOWS + [NEWS]
+BY = {s.id: s for s in ALL}
 
-run = {"on": False, "smart": True, "golive": True}
+run = {"on": False, "smart": True, "golive": True, "newsroom": False}
 steps = []                  # what the big button is doing right now
-machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False}
+machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
 
 
@@ -206,7 +227,7 @@ def needed(now):
     """Which voices the schedule needs. Weather also stays on (recording its regular lines) except while Church is preaching."""
     s = slots(now)
     want = {x[0] for x in s if x[2] - LEAD <= now}
-    if s[0][0] != "church":
+    if s[0][0] != "church" and not music["making"]:
         want.add("weather")
     return want
 
@@ -289,7 +310,7 @@ def look_at_drive(d):
 
 def find_shows():
     while True:
-        for s in SHOWS:
+        for s in ALL:
             try: s.found = bool(s.find())
             except Exception as e: log("looking for", s.id, e)
         time.sleep(30)
@@ -313,10 +334,10 @@ def check_up(s):
     """One thread per show: is it answering?"""
     while True:
         if s.pid:
-            h = ask(s.port, "/health")
-            if h and h.get("ok"):
+            h = ask(s.port, s.check)
+            if h and (h.get("ok") or s is NEWS):
                 s.health, s.answered, s.problem = h, time.time(), ""
-                if s.id != "omar":
+                if s.id in ("weather", "church"):
                     s.stats = ask(s.port, "/stats")
         else:
             s.health = s.stats = None
@@ -360,7 +381,7 @@ def start(s):
             pass
         try:
             with open(old, "ab") as out:
-                s.proc = subprocess.Popen([py, "server.py"], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **QUIET)
+                s.proc = subprocess.Popen([py, *s.args], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **QUIET)
         except OSError as e:
             s.problem = f"Windows could not start it: {e}"; return False
         s.started, s.problem, s.answered = time.time(), "", 0.0
@@ -499,7 +520,7 @@ def watch_once():
     machine["newsroom"] = any(p == 8010 and w for p, _, _, w in rows)
     slot = slots(now)[0][2]
     need = needed(now) if run["smart"] else {s.id for s in SHOWS}
-    for s in SHOWS:
+    for s in ALL:
         if not s.lock.acquire(blocking=False):
             continue                              # being started, stopped or updated right now
         try:
@@ -511,7 +532,7 @@ def watch_once():
                 s.used = now
             if s.forced and s.forced[0] != slot:
                 s.forced = None                   # Start and Stop pressed by hand last until the next show
-            s.want = run["on"] and (s.forced[1] if s.forced else s.id in need)
+            s.want = run["newsroom"] if s is NEWS else run["on"] and (s.forced[1] if s.forced else s.id in need)
             if s.proc and s.proc.poll() is not None and not s.pid:
                 s.proc = None
                 if s.want:
@@ -531,10 +552,325 @@ def watch_once():
                     note(f"{s.name} stopped answering. Restarting it."); restart(s)
                 elif s.alive() and not s.pid and now - s.started > LOAD_LIMIT:
                     note(f"{s.name} took too long to load. Restarting it."); restart(s)
-            elif run["on"] and (s.pid or s.alive()) and not (s.forced and s.forced[1]) and now - max(s.used, s.started, s.seen) > IDLE:
+            elif s is not NEWS and run["on"] and (s.pid or s.alive()) and not (s.forced and s.forced[1]) and now - max(s.used, s.started, s.seen) > IDLE:
                 note(f"Closed the voices for {s.name} to free the graphics card. They come back before it airs."); stop(s)
         finally:
             s.lock.release()
+
+
+# ---------------------------------------------------------------- commercials
+
+VIDEO = (".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi")
+
+
+def switcher_path():
+    """Where OBS loads the TPN script from, and the commercials folder if it was changed there."""
+    p = os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            for t in json.load(f).get("modules", {}).get("scripts-tool", []):
+                if "tpn_switcher" in t.get("path", ""):
+                    return t["path"], t.get("settings", {}).get("ad_dir")
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None, None
+
+
+ads = {"folder": os.path.join(HOME, "Videos", "TPN Commercials"), "files": [], "at": 0.0}
+
+
+def ad_folder():
+    return ads["folder"]
+
+
+def ad_list():
+    if time.time() - ads["at"] > 5:
+        ads["at"] = time.time()
+        try:
+            os.makedirs(ads["folder"], exist_ok=True)
+            ads["files"] = sorted(f for f in os.listdir(ads["folder"]) if f.lower().endswith(VIDEO) and not f.startswith("."))
+        except OSError:
+            ads["files"] = []
+    return ads["files"]
+
+
+def open_folder(d):
+    try:
+        os.makedirs(d, exist_ok=True)
+        os.startfile(d) if WIN else None
+    except OSError as e:
+        return f"Couldn't open the folder: {e}"
+    return ""
+
+
+def new_switcher():
+    """Puts the newest switcher script where OBS already loads it from. OBS uses it once the script is reloaded."""
+    path, folder = switcher_path()
+    if folder:
+        ads["folder"] = os.path.normpath(folder)
+    try:
+        with open(os.path.join(HERE, "tpn_switcher.lua"), "rb") as f:
+            new = f.read()
+        if not path:
+            return
+        with open(path, "rb") as f:
+            old = f.read()
+        if old != new:
+            shutil.copyfile(path, path + ".bak")
+            with open(path + ".new", "wb") as f:
+                f.write(new)
+            os.replace(path + ".new", path)
+            machine["switcher"] = "reload" if obs_open() == "tpn" else ""
+            log("new switcher in", path)
+    except OSError as e:
+        machine["switcher"] = "failed"; log("switcher:", e)
+
+
+# ---------------------------------------------------------------- music
+
+MUSIC = os.path.join(HOME, "tpn-music")
+SONGS = os.path.join(MUSIC, "songs")
+ACE = "2e59c9d00d62c86ddb3d3b779203a20663f001f7"       # the ACE-Step version this was written for
+music = {"state": "idle", "text": "", "since": 0, "making": False}
+music_proc = [None]
+
+
+class Stopped(Exception):
+    pass
+
+
+def songs():
+    out = []
+    for p in sorted(glob.glob(os.path.join(SONGS, "*.json"))):
+        try:
+            with open(p, encoding="utf-8") as f:
+                out.append(json.load(f))
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def find_uv():
+    return shutil.which("uv") or next((p for p in (os.path.join(HOME, ".local", "bin", "uv.exe" if WIN else "uv"),) if os.path.exists(p)), None)
+
+
+def free_space(d):
+    while not os.path.isdir(d):
+        d = os.path.dirname(d)
+    return shutil.disk_usage(d).free
+
+
+def uv_settings(d):
+    return {"UV_CACHE_DIR": os.path.join(d, "uv-cache"), "UV_HTTP_TIMEOUT": "300", "UV_HTTP_RETRIES": "8", "UV_PYTHON_PREFERENCE": "managed", "UV_LINK_MODE": "hardlink"}
+
+
+def job(args, cwd, extra, logfile, hear=None, holder=None):
+    """Runs one program to the end, keeping its words in a log. Returns whether it worked."""
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8:replace", "NO_COLOR": "1", **extra}
+    for k in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "__PYVENV_LAUNCHER__"):
+        env.pop(k, None)
+    p = subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **QUIET)
+    if holder is not None:
+        holder[0] = p
+    with open(logfile, "ab") as f:
+        f.write(("\n> " + " ".join(os.path.basename(str(a)) for a in args) + "\n").encode())
+        for line in p.stdout:
+            f.write(line); f.flush()
+            if hear and line.startswith(b"TPN:"):
+                try: hear(json.loads(line[4:]))
+                except ValueError: pass
+    code = p.wait()
+    if holder is not None:
+        holder[0] = None
+    return code == 0
+
+
+def say_music(text, state="working"):
+    if music["state"] == "stopping":
+        raise Stopped()
+    music.update(state=state, text=text, since=time.time())
+
+
+def stop_music():
+    music["state"] = "stopping"
+    p = music_proc[0]
+    if p and p.poll() is None:
+        kill(p.pid)
+
+
+def make_music():
+    if music["state"] in ("working", "stopping"):
+        return
+    music.update(state="working", text="Getting ready", since=time.time())
+    book, code = os.path.join(LOGS, "music.txt"), os.path.join(MUSIC, "ACE-Step")
+    try:
+        os.makedirs(SONGS, exist_ok=True)
+        if os.path.exists(book) and os.path.getsize(book) > 3e6:
+            os.remove(book)
+        py = os.path.join(code, WEATHER_PY)
+        ready = os.path.exists(os.path.join(code, ".tpn-ready"))
+        if not ready:
+            uv = find_uv()
+            if not uv:
+                return say_music("The installer that came with Weather (uv) isn't on this PC. Send Claude a problem report.", "failed")
+            room = free_space(MUSIC)
+            if room < 35e9:
+                return say_music(f"This needs 35 GB free on the C drive, and there's {room / 1e9:.0f} GB. Free up some space and try again.", "failed")
+            if not os.path.exists(os.path.join(code, "uv.lock")):
+                say_music("Downloading ACE-Step")
+                z = os.path.join(MUSIC, "ace.zip")
+                with urllib.request.urlopen(urllib.request.Request(f"https://github.com/ace-step/ACE-Step-1.5/archive/{ACE}.zip", headers={"User-Agent": "tpn-control"}), timeout=120) as r, open(z, "wb") as f:
+                    shutil.copyfileobj(r, f)
+                with zipfile.ZipFile(z) as f:
+                    f.extractall(MUSIC)
+                os.replace(os.path.join(MUSIC, f"ACE-Step-1.5-{ACE}"), code); os.remove(z)
+            say_music("Installing ACE-Step. This is a big download, so give it 10 to 30 minutes")
+            if not job([uv, "sync", "--frozen", "--no-dev", "--python", "3.11"], code, uv_settings(MUSIC), book, holder=music_proc):
+                say_music("", "working")          # a stop press lands here too
+                return say_music("ACE-Step didn't finish installing. Press the button to carry on from where it stopped, or send Claude a problem report.", "failed")
+            with open(os.path.join(code, ".tpn-ready"), "w") as f:
+                f.write(ACE)
+        music["making"] = True                     # Weather steps aside unless it's on air
+        limit = time.time() + 300
+        while machine["gpu"] and machine["gpu"][1] - machine["gpu"][0] < 7000 and time.time() < limit:
+            say_music("Waiting for room on the graphics card"); time.sleep(5)
+        result = {}
+
+        def hear(m):
+            if "step" in m and music["state"] == "working": music.update(text=m["step"], since=time.time())
+            if "failed" in m: result["why"] = m["failed"]
+            if "skipped" in m: note(f"The music maker skipped {m['skipped']}: {m['why']}")
+            if m.get("done"): result["ok"] = True
+        say_music("Loading the music maker")
+        job([py, os.path.join(HERE, "make_songs.py"), os.path.join(HERE, "songs.json"), SONGS], code,
+            {"HF_HOME": os.path.join(MUSIC, "models"), "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "GRADIO_ANALYTICS_ENABLED": "False", "ACESTEP_DISABLE_TQDM": "1"}, book, hear, music_proc)
+        if result.get("ok"):
+            say_music("Your test songs are ready", "done"); note("The test songs are ready.")
+        else:
+            say_music((result.get("why") or "The music maker stopped early.") + " Press Copy problem report and send it to Claude.", "failed")
+    except Stopped:
+        music.update(state="idle", text="Stopped. It carries on from here next time.")
+    except Exception as e:
+        log("music:", repr(e))
+        music.update(state="failed", text=f"Something went wrong: {e}. Press the button to try again.")
+    finally:
+        music["making"] = False
+        if music["state"] == "stopping":
+            music.update(state="idle", text="Stopped. It carries on from here next time.")
+
+
+# ---------------------------------------------------------------- the REDACTED newsroom
+
+def find_git():
+    return shutil.which("git") or next(iter(sorted(glob.glob(os.path.join(os.environ.get("LOCALAPPDATA", ""), "GitHubDesktop", "app-*", "resources", "app", "git", "cmd", "git.exe")), reverse=True)), None)
+
+
+def good_db(d):
+    """Whether a newsroom folder's database opens and reads cleanly. Never writes to it."""
+    p = os.path.join(d, "newsroom.db")
+    if not os.path.exists(p):
+        return False
+    try:
+        c = sqlite3.connect(p, timeout=10)
+        try: return c.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+        finally: c.close()
+    except sqlite3.Error:
+        return False
+
+
+def read_keys(p):
+    try:
+        with open(p, "rb") as f:
+            raw = f.read()
+        text = raw.decode("utf-8-sig")
+        return text if b"\0" not in raw and "ANTHROPIC_API_KEY" in text else None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def start_newsroom():
+    """Starts the newsroom from a copy on the C drive. The first time, it makes that copy and brings the stories and keys over from D, changing nothing there."""
+    s = NEWS
+    if s.pid or s.alive() or s.busy:
+        return
+    with s.lock:
+        if find_newsroom():
+            return start(s)
+        book, olds = os.path.join(LOGS, "newsroom-setup.txt"), ["D:\\redacted", "D:\\REDACTED"] if WIN else OLD_NEWS
+
+        s.problem = ""
+
+        def fail(why):
+            s.problem = why; run["newsroom"] = False; save_state()
+        try:
+            uv, git = find_uv(), find_git()
+            if not uv: return fail("The installer that came with Weather (uv) isn't on this PC. Send Claude a problem report.")
+            if not git: return fail("Git isn't on this PC. Install GitHub Desktop, sign in, and press Start again.")
+            if free_space(HOME) < 25e9: return fail("The C drive needs 25 GB free for the newsroom.")
+            if not os.path.exists(os.path.join(NEWS_DIR, "newsroom", "start.py")):
+                s.busy = "Downloading a fresh copy of REDACTED"
+                if os.path.isdir(NEWS_DIR) and os.listdir(NEWS_DIR):
+                    return fail(f"There's already a folder at {NEWS_DIR} that isn't the newsroom. Rename it and press Start again.")
+                if not job([git, "clone", "https://github.com/tinymana/redacted.git", NEWS_DIR], HOME, {"GIT_TERMINAL_PROMPT": "0"}, book):
+                    return fail("The download from GitHub didn't finish. Press Start to try again.")
+            s.busy = "Bringing over your keys and stories from the D drive"
+            env = os.path.join(NEWS_DIR, ".env")
+            if not os.path.exists(env):
+                keys = next((k for k in (read_keys(os.path.join(o, ".env")) for o in olds) if k), None)
+                if keys is None:
+                    note("Couldn't read the REDACTED keys on the D drive. The newsroom will run, but it can't write new scenes until you add them to .env in your redacted folder.")
+                    with open(os.path.join(NEWS_DIR, ".env.example"), encoding="utf-8") as f:
+                        keys = f.read()
+                with open(env, "w", encoding="utf-8") as f:
+                    f.write(keys)
+            data = os.path.join(NEWS_DIR, "newsroom_data")
+            if not os.path.exists(os.path.join(data, "newsroom.db")):
+                m = re.search(r"^REDACTED_HOME=(.+)$", read_keys(env) or "", re.M)
+                spots = [m[1].strip().strip('"')] if m and m[1].strip() else []
+                spots += (["D:\\redacted_newsroom"] if WIN else []) + [os.path.join(o, "newsroom_data") for o in olds]
+                spots = [d for d in dict.fromkeys(spots) if os.path.exists(os.path.join(d, "newsroom.db")) and os.path.abspath(d) != os.path.abspath(data)]
+                spots.sort(key=lambda d: os.path.getmtime(os.path.join(d, "newsroom.db")), reverse=True)
+                if spots:
+                    bring_over(spots[0], data)
+            s.busy = "Installing the newsroom"
+            if not (job([uv, "venv", "-p", "3.11", "--allow-existing", ".venv"], NEWS_DIR, uv_settings(os.path.join(HOME, "yourweather-voice")), book)
+                    and job([uv, "pip", "install", "--python", os.path.join(NEWS_DIR, WEATHER_PY), "-r", "requirements.txt"], NEWS_DIR, uv_settings(os.path.join(HOME, "yourweather-voice")), book)):
+                return fail("The newsroom didn't finish installing. Press Start to try again, or send Claude a problem report.")
+            s.busy = ""; s.found = True
+            start(s)
+        except Exception as e:
+            log("newsroom:", repr(e)); fail(f"Something went wrong: {e}")
+        finally:
+            s.busy = ""
+
+
+def bring_over(old, new):
+    """Copies the newsroom's records. Files the old drive can't read are skipped and counted."""
+    size = lost = 0
+    for d, _, files in os.walk(old):
+        for f in files:
+            try: size += os.path.getsize(os.path.join(d, f))
+            except OSError: pass
+    if free_space(HOME) < size + 30e9:
+        with open(os.path.join(NEWS_DIR, ".tpn-data"), "w", encoding="utf-8") as f:
+            f.write(old)
+        return note(f"The newsroom's records are {size / 1e9:.0f} GB, too big for the C drive, so it keeps using them where they are.")
+    part = new + "-copying"
+    for d, _, files in os.walk(old):
+        to = os.path.join(part, os.path.relpath(d, old)); os.makedirs(to, exist_ok=True)
+        for f in files:
+            try: shutil.copy2(os.path.join(d, f), os.path.join(to, f))
+            except OSError as e: lost += 1; log("could not copy", f, e)
+    if good_db(part):
+        if os.path.isdir(new): shutil.rmtree(new, ignore_errors=True)
+        os.replace(part, new)
+        note("The newsroom's stories came over from the D drive." + (f" Skipped {lost} file{'s' if lost > 1 else ''} it couldn't read." if lost else ""))
+    else:
+        os.replace(part, new + "-damaged")
+        note("The newsroom's database on the D drive is damaged, so it starts fresh. The old one is still on D, untouched.")
+
+
+OLD_NEWS = []
 
 
 # ---------------------------------------------------------------- OBS and the big button
@@ -627,7 +963,7 @@ def big_button():
 
 def all_off():
     run["on"] = False; save_state(); steps.clear()
-    for s in SHOWS:
+    for s in SHOWS:                               # the newsroom has its own button
         s.want = False; s.forced = None; s.problem = ""
         if s.pid or s.alive():
             stop(s)
@@ -643,6 +979,13 @@ def act(body):
     slot = slots()[0][2]
     if what == "start_all": background(big_button)
     elif what == "stop_all": background(all_off)
+    elif what == "music": background(make_music)
+    elif what == "music_stop": stop_music()
+    elif what == "ads": return open_folder(ad_folder())
+    elif what == "switcher_ok": machine["switcher"] = ""
+    elif s is NEWS and what == "start": run["newsroom"] = True; save_state(); s.problem = ""; s.fails.clear(); s.retry_at = 0.0; background(start_newsroom)
+    elif s is NEWS and what == "stop": run["newsroom"] = False; save_state(); background(stop, s)
+    elif s is NEWS and what == "restart": background(restart, s)
     elif what in ("smart", "golive"): run[what] = bool(body.get("on")); save_state()
     elif what == "obs":
         if obs_open() == "tpn": return "OBS TPN is already open. Look for it on the taskbar."
@@ -660,12 +1003,12 @@ def act(body):
 def picture():
     now = time.time()
     out = []
-    for s in SHOWS:
+    for s in ALL:
         st = s.state()
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs()}, "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
@@ -673,14 +1016,15 @@ def report():
     p = picture()
     lines = [f"TPN Control Center {VERSION} report, {time.strftime('%Y-%m-%d %H:%M')}", f"on={run} obs={p['obs']} gpu={p['gpu']} drives={p['drives']} newsroom={p['newsroom']}",
              "now: " + p["slots"][0]["title"], ""]
-    for s in SHOWS:
+    for s in ALL:
         spot = s.find()
         lines += [f"== {s.id}: {s.state()} pid={s.pid} folder={spot and spot[0]} python_ok={bool(spot and os.path.exists(spot[1]))} {s.problem}", f"   health={s.health} stats={s.stats}"]
         lines += ["   " + x[:220] for x in tail(log_path(s), 25)]
     lines += ["", "== before the last restart"]
-    for s in SHOWS:
+    for s in ALL:
         lines += [f"   {s.id}: {x[:220]}" for x in tail(log_path(s)[:-4] + "-before.txt", 8)]
-    lines += ["", "== control center"] + ["   " + x[:220] for x in tail(os.path.join(LOGS, "control.txt"), 30)]
+    lines += ["", f"== music: {music}", f"   songs={[(x['title'], x.get('took')) for x in songs()]}"] + ["   " + x[:300] for x in tail(os.path.join(LOGS, "music.txt"), 40)]
+    lines += ["", f"== commercials: {ad_list()} switcher={machine['switcher']}", "", "== control center"] + ["   " + x[:220] for x in tail(os.path.join(LOGS, "control.txt"), 30)]
     return "\n".join(lines).replace(HOME, "~")
 
 
@@ -712,6 +1056,8 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.send(403, {"error": "no"})
         if path == "/api/state": return self.send(200, picture())
         if path == "/api/report": return self.send(200, report(), "text/plain; charset=utf-8")
+        m = re.fullmatch(r"/songs/([\w-]+\.mp3)", path)
+        if m: return self.song(os.path.join(SONGS, m[1]))
         name = "page.html" if path == "/" else path.lstrip("/")
         if not re.fullmatch(r"(art/)?[\w-]+\.\w+", name) or os.path.splitext(name)[1] not in TYPES:
             return self.send(404, {"error": "not found"})
@@ -720,6 +1066,27 @@ class Page(http.server.BaseHTTPRequestHandler):
                 self.send(200, f.read(), TYPES[os.path.splitext(name)[1]])
         except OSError:
             self.send(404, {"error": "not found"})
+
+    def song(self, p):
+        try:
+            size = os.path.getsize(p)
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+            a, b = 0, size - 1
+            if m and (m[1] or m[2]):
+                a = int(m[1]) if m[1] else max(0, size - int(m[2]))
+                b = min(int(m[2]), size - 1) if m[1] and m[2] else size - 1
+            if a > b:
+                self.send_response(416); self.send_header("Content-Range", f"bytes */{size}"); self.send_header("Content-Length", "0"); return self.end_headers()
+            with open(p, "rb") as f:
+                f.seek(a); data = f.read(b - a + 1)
+        except OSError:
+            return self.send(404, {"error": "not found"})
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "audio/mpeg"); self.send_header("Content-Length", str(len(data))); self.send_header("Accept-Ranges", "bytes")
+        if m: self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+        self.end_headers()
+        try: self.wfile.write(data)
+        except OSError: self.close_connection = True
 
     def do_POST(self):
         # only this page can press the buttons: other websites can't send this header here
@@ -755,8 +1122,9 @@ def main():
     machine["obs"] = obs_open()
     if run["on"] and machine["obs"] != "tpn" and not any(w and p in (8004, 8005, 8006) for p, _, _, w in rows):
         run["on"] = False                 # the PC was restarted: wait for the button
-    for s in SHOWS:
+    for s in ALL:
         background(check_up, s)
+    background(new_switcher)
     for d in ("C:\\", "D:\\") if WIN else ("/",):
         background(look_at_drive, d)
     background(find_shows); background(look_at_pc); background(watch); background(check_updates)
