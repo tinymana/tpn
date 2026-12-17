@@ -20,7 +20,7 @@ window.TPN = {
   // [picture in img/cast, name, show]
   cast: [
     ['clyde', 'Reverend Clyde', 'church'], ['walter', 'Walter Graves', 'redacted'], ['vivian', 'Vivian Cross', 'redacted'],
-    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
+    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['zara', 'Dr. Zara', 'history'], ['desire', 'Lady Desire', 'morning'], ['barry', 'Billion Barry Goldberg', 'goldberg'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
     ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn'],
     ['skip', 'Skip Static', 'aimtv'], ['deedee', 'Dee Dee Decibel', 'aimtv'], ['lint', 'DJ Lint', 'aimtv']
   ],
@@ -57,6 +57,18 @@ window.TPN = {
     psychic: {
       title: 'Deh Card Don’t Lie', short: 'Psychic', color: '#5a1260', link: 'https://tinymana.github.io/TPN-psychic/', action: 'Pull a card',
       about: 'Miss Linda reads the tarot, the zodiac and you. Seventy-eight cards, one crystal ball with bad reception, and no patience for your ex. For entertainment only.'
+    },
+    history: {
+      title: 'History Unearthed with Dr. Zara', short: 'History', color: '#14224f', link: 'https://tinymana.github.io/TPN-History-Unearthed/', action: 'Start digging',
+      about: 'Dr. Zara digs up lost cities, terrible mistakes and the world’s oldest customer complaint. She says what’s known, what’s argued about, and what’s just a good story.'
+    },
+    morning: {
+      title: 'Breakfast and Breakups with Lady Desire', short: 'Breakfast', color: '#8f1622', link: 'https://tinymana.github.io/TPN-bnb/', action: 'Open the recipe box',
+      about: 'Four husbands, one frying pan. Lady Desire cooks recipes that really work and sorts out your love life while the coffee’s still hot.'
+    },
+    goldberg: {
+      title: 'Goldberg’s Billions', short: 'Billions', color: '#0b3a2b', link: 'https://tinymana.github.io/TPN-money/', action: 'Check the numbers',
+      about: 'The market numbers are real. The billionaire isn’t. Billion Barry Goldberg explains money from a penthouse he calls the small one. It isn’t financial advice.'
     },
     ppn: {
       title: 'Puppet Philosophy Network', short: 'PPN', color: '#123f27', link: 'https://tinymana.github.io/puppetphilosophy/', action: 'Start an argument',

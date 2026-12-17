@@ -119,7 +119,7 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
 <div id="report" role="dialog" aria-label="Problem report" hidden><p>Select all of this, copy it and paste it to Claude.</p><textarea readonly></textarea><button>Close</button></div>
 <div id="gone" hidden><h2>The control center is closed</h2><p>Double-click <b>TPN Control Center</b> on the desktop. This page comes back by itself.</p></div>
 <script>
-const DESK={foiled:8011,psychic:8012,sports:8013};      // shows with a producer's desk of their own
+const DESK={foiled:8011,psychic:8012,sports:8013,history:8014,morning:8015,goldberg:8016};      // shows with a producer's desk of their own
 const $=s=>document.querySelector(s),txt=(e,t)=>{if(e.textContent!==t)e.textContent=t},time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 const WORD={ready:'Ready',starting:'Loading',stuck:'Not answering',problem:'Needs help',waiting:'Starting soon',off:'Off'};
 let S=null,misses=0,mt;
@@ -155,7 +155,7 @@ function draw(){
   const st=$('#steps'),show=busy||S.steps.some(x=>x.state=='failed');st.hidden=!show;
   const sig=JSON.stringify(S.steps);if(st.dataset.s!==sig){st.dataset.s=sig;st.replaceChildren(...S.steps.map(x=>{const l=document.createElement('li');l.className=x.state;l.textContent=x.text;return l}))}
   $('#stopall').hidden=!on||busy;$('#obs').hidden=S.obs=='tpn'||busy;$('#gl').hidden=S.obs=='tpn';$('#golive').checked=S.run.golive;$('#smart').checked=S.run.smart;
-  const [n,...later]=S.slots,bg=`url(art/${{'aim tv':'aimtv'}[n.id]||(/^(weather|church|omar|news|foiled|redacted|ppn|sports|psychic)$/.test(n.id)?n.id:'logo')}.webp)`;
+  const [n,...later]=S.slots,bg=`url(art/${{'aim tv':'aimtv'}[n.id]||(/^(weather|church|omar|news|foiled|redacted|ppn|sports|psychic|history|morning|goldberg)$/.test(n.id)?n.id:'logo')}.webp)`;
   if($('#onair').dataset.b!==bg){$('#onair').dataset.b=bg;$('#onair').style.backgroundImage=bg}
   txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
   const ns=JSON.stringify(later.slice(0,5));if($('#next').dataset.s!==ns){$('#next').dataset.s=ns;$('#next').replaceChildren(...later.slice(0,5).map(x=>{const l=document.createElement('li'),t=document.createElement('time'),c=document.createElement('b');t.textContent=time(x.start);c.textContent=x.title;l.append(t,c);return l}))}
