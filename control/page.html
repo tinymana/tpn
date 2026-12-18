@@ -97,7 +97,7 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
   <div id="onair"><span class="d" id="tab">ON THE SCHEDULE NOW</span><div id="show"><h2></h2><p></p></div><ol id="next"></ol></div>
 </section>
 <main>
-  <div class="head"><h2>On this PC</h2><label title="Turn this off before you press Next show now in OBS"><input type="checkbox" id="smart"> Only run the voices the schedule needs (stops the graphics card jamming)</label></div>
+  <div class="head"><h2>On this PC</h2><label><input type="checkbox" id="ahead"> Load the next show now too (tick this before you press Next show now in OBS)</label></div>
   <div id="shows"></div>
 </main>
 <section id="extra">
@@ -156,7 +156,7 @@ function draw(){
   txt($('#say'),busy?'You can leave this page open and walk away.':on?(S.obs=='tpn'?'If a show\u2019s voices stop, they restart by themselves.':'The voices are on, but OBS TPN isn\u2019t open. Press the button again to open it.'):'Loads the voices, opens OBS TPN'+(S.run.golive?' and goes live.':'.'));
   const st=$('#steps'),show=busy||S.steps.some(x=>x.state=='failed');st.hidden=!show;
   const sig=JSON.stringify(S.steps);if(st.dataset.s!==sig){st.dataset.s=sig;st.replaceChildren(...S.steps.map(x=>{const l=document.createElement('li');l.className=x.state;l.textContent=x.text;return l}))}
-  $('#stopall').hidden=!on||busy;$('#obs').hidden=S.obs=='tpn'||busy;$('#gl').hidden=S.obs=='tpn';$('#golive').checked=S.run.golive;$('#smart').checked=S.run.smart;
+  $('#stopall').hidden=!on||busy;$('#obs').hidden=S.obs=='tpn'||busy;$('#gl').hidden=S.obs=='tpn';$('#golive').checked=S.run.golive;$('#ahead').checked=S.run.ahead;
   const [n,...later]=S.slots,bg=`url(art/${{'aim tv':'aimtv'}[n.id]||(/^(weather|church|omar|news|foiled|redacted|ppn|sports|psychic|history|morning|goldberg)$/.test(n.id)?n.id:'logo')}.webp)`;
   if($('#onair').dataset.b!==bg){$('#onair').dataset.b=bg;$('#onair').style.backgroundImage=bg}
   txt($('#show h2'),n.title);const m=Math.max(1,Math.ceil((n.end-S.now)/60));txt($('#show p'),`Until ${time(n.end)} (${m} minute${m==1?'':'s'} left)`);
@@ -193,7 +193,7 @@ async function look(){if(looking)return;looking=true;try{const r=await fetch('/a
 $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
 $('#sform').onsubmit=e=>{e.preventDefault();const k=$('#skey').value.trim();if(!k)return $('#skey').focus();$('#skey').value='';changing=false;press({do:'scores_key',key:k})};$('#scheck').onclick=()=>press({do:'scores_check'});$('#schange').onclick=()=>{changing=true;look();$('#skey').focus()};$('#sforget').onclick=()=>{changing=false;press({do:'scores_forget'})};$('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
-$('#obs').onclick=()=>press({do:'obs'});for(const k of['smart','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
+$('#obs').onclick=()=>press({do:'obs'});for(const k of['ahead','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
 $('#report button').onclick=()=>$('#report').hidden=true;
 setInterval(()=>txt($('#clock'),new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})),500);setInterval(look,1500);look();

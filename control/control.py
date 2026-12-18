@@ -10,13 +10,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.8.2"
+VERSION = "1.9.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
 
 LEAD = 5 * 60            # have a show's voices ready this long before it airs
 EARLY = {"news": 12 * 60, "foiled": 12 * 60}  # these two also record their lines before they air
+NEED = 3600              # MB free on the graphics card before one more set of voices is loaded
+TIGHT = 700              # less than this free and something that isn't on the air is closed
+GAP = 40                 # seconds between two starts, so the card's numbers are true before the next one
 IDLE = 150               # only close voices nobody has used for this long
 LOAD_LIMIT = 15 * 60     # the first start can download the voice model
 HUNG = 180               # restart voices that stop answering for this long
@@ -134,6 +137,7 @@ class Show:
         self.seen = 0.0                 # when its port was first seen open
         self.want = False
         self.forced = None              # slot in which someone pressed Start (True) or Stop (False) by hand
+        self.waited = 0.0               # when it started waiting for room on the graphics card
         self.fails = collections.deque(maxlen=5)
         self.retry_at = 0.0
         self.problem = ""
@@ -189,7 +193,7 @@ def own_show(id, name, port, repo, main):
     return s
 
 
-run = {"on": False, "smart": True, "golive": True, "newsroom": True, "newsroom_auto": True}       # the newsroom runs unless somebody presses Stop
+run = {"on": False, "ahead": False, "golive": True, "newsroom": True, "newsroom_auto": True}       # the newsroom runs unless somebody presses Stop
 steps = []                  # what the big button is doing right now
 machine = {"gpu": None, "drives": {}, "obs": None, "newsroom": False, "switcher": ""}
 mine = {}                   # ports this program used for its own check-ups -> when
@@ -200,7 +204,7 @@ def load_state():
         with open(STATE, encoding="utf-8") as f:
             d = json.load(f)
         if "newsroom_auto" not in d: d.pop("newsroom", None)          # before 1.8 it stayed off until Start was pressed
-        run.update({k: bool(v) for k, v in d.items() if k in run})
+        run.update({k: bool(v) for k, v in d.items() if k in run and k != "ahead"})
     except (OSError, ValueError):
         pass
 
@@ -259,9 +263,11 @@ def slots(now=None, count=8):
 
 
 def needed(now):
-    """Which voices the schedule needs. Weather also stays on (recording its regular lines) except while Church is preaching."""
+    """Which voices the schedule needs. Weather also stays on (recording its regular lines) except while Church is preaching, as long as there's room."""
     s = slots(now)
     want = {x[0] for x in s if x[2] - EARLY.get(x[0], LEAD) <= now}
+    if run["ahead"]:                                 # somebody is about to press Next show now in OBS
+        want |= {next((x[0] for x in s[1:] if x[0] in BY and x[0] != s[0][0]), s[0][0])}
     if s[0][0] != "church" and not music["making"]:
         want.add("weather")
     return want
@@ -397,6 +403,26 @@ def tail(path, n=40):
     return [x.rstrip() for x in re.split(r"[\r\n]+", text) if x.strip()][-n:]
 
 
+last_start, squeezed, ahead_for = [0.0], [0.0], [0.0]
+
+
+def crowded(gap=None):
+    """Why one more set of voices can't be loaded right now: "wait" (one was just started), "full", or "" when it can.
+    Every show loads its own voices, and loading them all at once takes the whole PC down."""
+    if time.time() - last_start[0] < (GAP if gap is None else gap): return "wait"
+    g = machine["gpu"]
+    if g: return "full" if g[1] - g[0] < NEED else ""
+    return "full" if sum(bool(s.pid or s.alive()) for s in ALL) >= 3 else ""
+
+
+def make_room(keep):
+    """Closes one show that isn't on the air or about to be. Weather goes first, then ones started by hand. Returns whether it closed one."""
+    can = [s for s in SHOWS if s.id not in keep and (s.pid or s.alive()) and not s.busy and time.time() - s.used > 30]
+    if not can: return False
+    s = min(can, key=lambda s: (s.id != "weather", not s.forced, s.started)); s.forced = None; squeezed[0] = time.time()
+    note(f"Closed the voices for {s.name} to make room on the graphics card."); stop(s); return True
+
+
 def start(s):
     with s.lock:
         if s.alive() or s.pid:
@@ -420,7 +446,7 @@ def start(s):
                 s.proc = subprocess.Popen([py, *s.args], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **QUIET)
         except OSError as e:
             s.problem = f"Windows could not start it: {e}"; return False
-        s.started, s.problem, s.answered = time.time(), "", 0.0
+        s.started, s.problem, s.answered = time.time(), "", 0.0; last_start[0] = time.time()
         log("started", s.id, "from", folder)
         return True
 
@@ -554,9 +580,13 @@ def watch_once():
         mine.pop(p, None)
     rows = connections()
     machine["newsroom"] = any(p == 8010 and w for p, _, _, w in rows)
-    slot = slots(now)[0][2]
-    need = needed(now) if run["smart"] else {s.id for s in SHOWS}
-    for s in ALL:
+    line = slots(now); slot, live = line[0][2], line[0][0]
+    soon = {live} | {x[0] for x in line if x[2] - now < 90}          # on the air, or about to be
+    if run["ahead"] and ahead_for[0] != slot: run["ahead"] = False           # it lasts until the next show
+    need = needed(now)
+    g = machine["gpu"]
+    if g and g[1] - g[0] < TIGHT and now - squeezed[0] > 60: make_room(soon)
+    for s in sorted(ALL, key=lambda s: (s.id != live, s.id not in soon, s.id == "weather")):
         if not s.lock.acquire(blocking=False):
             continue                              # being started, stopped or updated right now
         try:
@@ -582,7 +612,11 @@ def watch_once():
                     note(f"{s.name} stopped by itself." + ("" if len(recent) >= 4 else " Starting it again."))
             if s.want:
                 if not s.pid and not s.alive():
-                    if now >= s.retry_at:
+                    full = crowded(10 if s.id in soon else None)
+                    if full and (s.id not in soon or full == "wait" or make_room(soon)):
+                        if full == "full" and not s.waited: s.waited = now; note(f"{s.name} is waiting for room on the graphics card.")
+                    elif now >= s.retry_at:
+                        s.waited = 0.0
                         if s is NEWS: s.retry_at = now + 1800; background(start_newsroom)
                         else: start(s)
                 elif s.pid and s.answered and now - s.answered > HUNG:
@@ -1179,10 +1213,12 @@ def act(body):
     elif str(what).startswith("scores"): return scores.act(body)
     elif what == "ads": return open_folder(ad_folder())
     elif what == "switcher_ok": machine["switcher"] = ""
+    elif s and what == "start" and not (s.pid or s.alive()) and (full := crowded()):
+        return "Give the last one a minute to load first, then press it again." if full == "wait" else f"The graphics card is full, so {s.name} wasn't started. It loads by itself before it airs. To open it now, stop another show first."
     elif s is NEWS and what == "start": run["newsroom"] = True; save_state(); s.problem = ""; s.fails.clear(); s.retry_at = 0.0; background(start_newsroom)
     elif s is NEWS and what == "stop": run["newsroom"] = False; save_state(); background(stop, s)
     elif s is NEWS and what == "restart": background(restart, s)
-    elif what in ("smart", "golive"): run[what] = bool(body.get("on")); save_state()
+    elif what in ("ahead", "golive"): run[what] = bool(body.get("on")); ahead_for[0] = slot; save_state()
     elif what == "obs":
         if obs_open() == "tpn": return "OBS TPN is already open. Look for it on the taskbar."
         return open_obs(False)
