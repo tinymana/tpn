@@ -64,6 +64,6 @@ YouTube also says "not live" when **Allow embedding** is off in the stream's set
 
 ## Recording ahead
 
-The Control Center opens each show long before it airs, one at a time and soonest first, and leaves it open until every line is recorded. It stays out of the way: never during AIM TV, never while music is being made, and it closes if a show that airs sooner needs the graphics card. A show with fewer than 6 recorded parts doesn't go on the air. Its stand-in keeps the hour. `control/recorded.json` on the PC holds the counts.
+The Control Center opens each show long before it airs, one at a time and soonest first, and leaves it open until every line is recorded. It stays out of the way: never during AIM TV, Weather or Church, never while music is being made, and it closes if a show that airs sooner needs the graphics card. A show with fewer than 6 recorded parts doesn't go on the air. Its stand-in keeps the hour. `control/recorded.json` on the PC holds the counts.
 
 A show that runs out of recorded parts on the air goes round again, longest ago first. It never waits on its title card.

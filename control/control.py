@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.13"
+VERSION = "1.13.1"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -463,8 +463,11 @@ def count_parts(s):
 
 def record_ahead(now, line):
     """Opens one show at a time, long before it airs, until every line it has is recorded. Nobody should meet a show with half its voices missing.
-    Never during AIM TV, which needs the graphics card for its pictures, and never while music is being made."""
-    if not run["on"] or music["making"] or line[0][0] == "aim tv": ahead["id"] = ""; return ""
+    Never during AIM TV, which needs the graphics card for its pictures, never during Weather or Church, which record what they say as they go, and never while music is being made."""
+    if not run["on"] or music["making"] or line[0][0] in ("aim tv", "weather", "church") or line[0][3] - now < 90:
+        x = BY.get(ahead["id"]); ahead["id"] = ""
+        if x and (x.pid or x.alive()) and x.id not in needed(now) and now - x.used > 30: log("recording ahead pauses:", x.id); stop(x)
+        return ""
     s = BY.get(ahead["id"])
     if s and s.getting: pass
     elif s and s.health and now - s.answered < 25:
