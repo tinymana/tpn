@@ -544,5 +544,44 @@
   "key": "C major",
   "seconds": 16,
   "lyrics": "[Chorus]\nA, B, C or D!\nType it in and play with me!\nChat Happens!"
+ },
+ {
+  "id": "court-1",
+  "scene": "Court",
+  "name": "Jury Duty",
+  "title": "Jury Duty theme, version 1",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "1980s daytime courtroom television theme, dramatic synth brass, slap bass, gavel hits on the downbeat, gruff male lead with a soul choir answering, big final hit",
+  "bpm": 112,
+  "key": "D minor",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nAll rise! All rise!\nHe's heard your alibis!\nJury Duty!"
+ },
+ {
+  "id": "court-2",
+  "scene": "Court",
+  "name": "Jury Duty",
+  "title": "Jury Duty theme, version 2",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "pompous comic march, tuba and bassoon, harpsichord, timpani, snare roll, operatic male choir taking it far too seriously, huge final chord",
+  "bpm": 104,
+  "key": "D minor",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nAll rise! All rise!\nHe's heard your alibis!\nJury Duty!"
+ },
+ {
+  "id": "court-3",
+  "scene": "Court",
+  "name": "Jury Duty",
+  "title": "Jury Duty theme, version 3",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "gospel funk, stomping piano, handclaps, hammond organ, gravelly old male singer shouting over a full choir, wooden gavel hits, big ending",
+  "bpm": 118,
+  "key": "G minor",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nAll rise! All rise!\nHe's heard your alibis!\nJury Duty!"
  }
 ]

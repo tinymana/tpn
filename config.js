@@ -20,7 +20,7 @@ window.TPN = {
   // [picture in img/cast, name, show]
   cast: [
     ['clyde', 'Reverend Clyde', 'church'], ['walter', 'Walter Graves', 'redacted'], ['vivian', 'Vivian Cross', 'redacted'],
-    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['zara', 'Dr. Zara', 'history'], ['desire', 'Lady Desire', 'morning'], ['barry', 'Billion Barry Goldberg', 'goldberg'], ['valentina', 'Valentina Vega', 'chat'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
+    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['zara', 'Dr. Zara', 'history'], ['desire', 'Lady Desire', 'morning'], ['barry', 'Billion Barry Goldberg', 'goldberg'], ['valentina', 'Valentina Vega', 'chat'], ['grudge', 'Judge Grudge', 'court'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
     ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn'],
     ['skip', 'Skip Static', 'aimtv'], ['deedee', 'Dee Dee Decibel', 'aimtv'], ['lint', 'DJ Lint', 'aimtv']
   ],
@@ -73,6 +73,10 @@ window.TPN = {
     chat: {
       title: 'Chat Happens!', color: '#0b1a6b', link: 'https://tinymana.github.io/TPN-chat-happens/', action: 'Play a question',
       about: 'The trivia game the chat plays. Valentina Vega asks, you type one letter, and the player with the most points at the end of the month becomes a puppet.'
+    },
+    court: {
+      title: 'Jury Duty with Judge Grudge', short: 'Jury Duty', color: '#5c1420', link: 'https://tinymana.github.io/TPN-Jury-Duty/', action: 'Vote on a case',
+      about: 'Tell a puppet judge what your roommate did. The chat votes, and he does what he likes. Real disputes, questionable verdicts, zero legal authority.'
     },
     ppn: {
       title: 'Puppet Philosophy Network', short: 'PPN', color: '#123f27', link: 'https://tinymana.github.io/puppetphilosophy/', action: 'Start an argument',

@@ -14,7 +14,8 @@
   "Psychic": {"title": "Deh Card Don't Lie", "ready": true, "repo": "TPN-psychic", "main": "parlour/server.py", "port": 8012, "page": "studio/?obs"},
   "Goldberg": {"title": "Goldberg's Billions", "ready": true, "repo": "TPN-money", "main": "show/server.py", "port": 8016, "page": "studio/?obs"},
   "Morning": {"title": "Breakfast and Breakups", "ready": true, "repo": "TPN-bnb", "main": "show/server.py", "port": 8015, "page": "studio/?obs"},
-  "Chat": {"title": "Chat Happens!", "ready": false, "repo": "TPN-chat-happens", "main": "show/server.py", "port": 8017, "page": "studio/?obs"}
+  "Chat": {"title": "Chat Happens!", "ready": false, "repo": "TPN-chat-happens", "main": "show/server.py", "port": 8017, "page": "studio/?obs"},
+  "Court": {"title": "Jury Duty with Judge Grudge", "ready": false, "repo": "TPN-Jury-Duty", "main": "show/server.py", "port": 8018, "page": "studio/?obs"}
  },
  "day": [
   ["00:00", "AIM TV"],
@@ -32,7 +33,7 @@
   ["11:00", "Omar"],
   ["11:41", "PPN"],
   ["11:50", "Weather"],
-  ["12:00", "Morning", ["News"]],
+  ["12:00", "Court", ["Morning", "News"]],
   ["12:50", "Weather"],
   ["13:00", "Psychic", ["Church"]],
   ["13:50", "Weather"],
