@@ -1,5 +1,6 @@
 {
  "season": "Winter 2026-27",
+ "once": {"2026-12-19": {"AIM TV": "Guide"}},
  "shows": {
   "AIM TV": {"title": "Midnight AIM", "ready": true},
   "News": {"title": "TPN News", "ready": true},
