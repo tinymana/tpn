@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.16"
+VERSION = "1.16.1"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -674,7 +674,8 @@ def newest_control():
                 if got.returncode or said != v:
                     if said and said != v: raise ValueError("GitHub is still handing out the old one")         # it catches up within minutes
                     bad.add(v); raise ValueError(f"version {v} doesn't start here")
-                while not quiet_moment(): time.sleep(5)
+                since = time.time()
+                while not quiet_moment(time.time() - since > 900): time.sleep(5)
                 for n in names:
                     if n.endswith("/"): continue
                     to = os.path.join(HERE, *n.split("/")); os.makedirs(os.path.dirname(to), exist_ok=True); os.replace(os.path.join(spot, *n.split("/")), to)
@@ -685,10 +686,10 @@ def newest_control():
         time.sleep(600)
 
 
-def quiet_moment():
-    """AIM TV plays from this program, so never then. Otherwise when a show has just settled in and nothing is being started, copied or made."""
+def quiet_moment(soon=False):
+    """AIM TV plays from this program, so never then. Otherwise when a show has settled in and nothing is being started, copied or made. soon: it has waited long enough, so a show that's still loading doesn't count."""
     now = time.time(); id, _, a, b = slots(now)[0]
-    return id != "aim tv" and now - a > 60 and b - now > 180 and music["state"] != "working" and not music["making"] and not button.locked() and not any(s.busy or s.getting or (s.alive() and not s.pid) for s in ALL)
+    return id != "aim tv" and now - a > 60 and b - now > 180 and music["state"] != "working" and not music["making"] and not button.locked() and (soon or not any(s.busy or s.getting or (s.alive() and not s.pid) for s in SHOWS))
 
 
 # ---------------------------------------------------------------- keeping it going
