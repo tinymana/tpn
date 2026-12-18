@@ -23,7 +23,7 @@
   ["06:00", "Morning", ["Church"]],
   ["06:50", "Weather"],
   ["07:00", "News"],
-  ["07:25", "Goldberg", ["News"]],
+  ["07:25", "Goldberg", ["REDACTED"]],
   ["07:50", "Weather"],
   ["08:00", "Sports", ["REDACTED"]],
   ["08:50", "Weather"],
@@ -35,7 +35,7 @@
   ["11:41", "PPN"],
   ["11:50", "Weather"],
   ["12:00", "Guide"],
-  ["12:30", "Court", ["Morning", "News"]],
+  ["12:30", "Court", ["Morning"]],
   ["12:50", "Weather"],
   ["13:00", "Psychic", ["Church"]],
   ["13:50", "Weather"],
@@ -47,7 +47,7 @@
   ["16:41", "PPN"],
   ["16:50", "Weather"],
   ["17:00", "News"],
-  ["17:25", "Goldberg", ["News"]],
+  ["17:25", "Goldberg", ["REDACTED"]],
   ["17:50", "Weather"],
   ["18:00", "Sports", ["REDACTED"]],
   ["18:50", "Weather"],
@@ -60,7 +60,7 @@
   ["21:50", "Weather"],
   ["22:00", "Foiled"],
   ["22:50", "Weather"],
-  ["23:00", "Psychic", ["News"]],
+  ["23:00", "Psychic", ["Omar"]],
   ["23:50", "Weather"]
  ]
 }
