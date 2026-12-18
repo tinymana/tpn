@@ -42,6 +42,10 @@ label{display:flex;gap:10px;align-items:center;cursor:pointer;min-height:32px}in
 #next{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);margin:0;padding:0;background:#030817f0}
 #next li{padding:12px 14px 14px;border-left:1px solid #ffffff1f}#next li:first-child{padding-left:28px;border:0}
 #next time{display:block;color:var(--ice);font-size:15px}#next b{font:italic 800 22px/1.05 BC,"Arial Narrow",sans-serif;display:block}
+/* what to paste into YouTube */
+#yt{background:#143078}#yt summary{padding:16px var(--gap);cursor:pointer;min-height:44px}#yt summary .d{font-size:26px}#yt>div{padding:4px var(--gap) 26px;display:grid;gap:16px}#yt p{color:var(--ice)}
+.cp{display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:start}.cp label{grid-column:1/-1;font-weight:600;min-height:0;cursor:default}.cp input,.cp textarea{width:100%;height:auto;font:16px/1.45 B,"Segoe UI",sans-serif;color:#fff;background:#0b1c4d;border:1px solid #ffffff40;padding:9px 12px;resize:vertical}
+@media(max-width:700px){.cp{grid-template-columns:1fr}}
 /* the shows */
 main{padding:26px var(--gap) 40px}
 .head{display:flex;flex-wrap:wrap;align-items:end;gap:10px 30px;justify-content:space-between;margin-bottom:14px}
@@ -96,6 +100,11 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
   </div>
   <div id="onair"><span class="d" id="tab">ON THE SCHEDULE NOW</span><div id="show"><h2></h2><p></p></div><ol id="next"></ol></div>
 </section>
+<details id="yt"><summary><span class="d">YouTube title and description</span></summary><div>
+  <div class="cp"><label for="yt1">Title</label><input id="yt1" readonly><button data-copy="yt1" class="red">Copy title</button><button id="ytn">Another title</button></div>
+  <div class="cp"><label for="yt2">Description, with today's lineup</label><textarea id="yt2" readonly rows="10"></textarea><button data-copy="yt2" class="red">Copy description</button></div>
+  <div class="cp"><label for="yt3">Tags</label><input id="yt3" readonly><button data-copy="yt3">Copy tags</button></div>
+  <p>In <a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a>, open the live stream, click <b>Edit</b>, and paste each one into its box. Then click <b>Save</b>.</p></div></details>
 <main>
   <div class="head"><h2>On this PC</h2><label><input type="checkbox" id="ahead"> Load the next show now too (tick this before you press Next show now in OBS)</label></div>
   <div id="shows"></div>
@@ -193,6 +202,10 @@ async function look(){if(looking)return;looking=true;try{const r=await fetch('/a
 $('#big').onclick=()=>press({do:'start_all'});
 $('#stopall').onclick=e=>{const b=e.currentTarget;if(b.dataset.sure){delete b.dataset.sure;b.textContent='Turn the voices off';press({do:'stop_all'})}else{b.dataset.sure=1;b.textContent='Really? Shows lose their voices';setTimeout(()=>{delete b.dataset.sure;b.textContent='Turn the voices off'},5000)}};
 $('#sform').onsubmit=e=>{e.preventDefault();const k=$('#skey').value.trim();if(!k)return $('#skey').focus();$('#skey').value='';changing=false;press({do:'scores_key',key:k})};$('#scheck').onclick=()=>press({do:'scores_check'});$('#schange').onclick=()=>{changing=true;look();$('#skey').focus()};$('#sforget').onclick=()=>{changing=false;press({do:'scores_forget'})};$('#tgo').onclick=()=>press({do:'themes'});$('#adopen').onclick=()=>press({do:'ads'});$('#reloaded').onclick=()=>press({do:'switcher_ok'});$('#mgo').onclick=()=>press({do:'music'});$('#mstop').onclick=()=>press({do:'music_stop'});
+let Y=null,yi=0;async function yt(){try{Y=await(await fetch('/api/youtube')).json();if(!$('#yt1').value)yi=Y.first;$('#yt1').value=Y.titles[yi%Y.titles.length];$('#yt2').value=Y.text;$('#yt3').value=Y.tags}catch(e){}}yt();
+$('#yt').ontoggle=()=>$('#yt').open&&yt();$('#ytn').onclick=()=>{if(Y)$('#yt1').value=Y.titles[++yi%Y.titles.length]};
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const f=$('#'+b.dataset.copy);try{await navigator.clipboard.writeText(f.value)}catch(e){f.select();document.execCommand('copy')}const was=b.textContent;b.textContent='Copied';setTimeout(()=>b.textContent=was,1600)});
+$('#big').addEventListener('click',()=>{$('#yt').open=true;yt()});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['ahead','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
 $('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
 $('#report button').onclick=()=>$('#report').hidden=true;

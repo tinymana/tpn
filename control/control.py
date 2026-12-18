@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -1263,7 +1263,8 @@ def report():
 import themes                  # the shows' theme songs (themes.py)
 import scores                  # the key for the sports scores (scores.py)
 import schedule                # what airs when (schedule.py)
-themes.core = scores.core = schedule.core = sys.modules[__name__]
+import youtube                 # the title and description to paste into YouTube (youtube.py)
+themes.core = scores.core = schedule.core = youtube.core = sys.modules[__name__]
 
 
 # ---------------------------------------------------------------- the page
@@ -1293,6 +1294,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if not self.ours():
             return self.send(403, {"error": "no"})
         if path == "/api/state": return self.send(200, picture())
+        if path == "/api/youtube": return self.send(200, youtube.picture())
         if path == "/api/report": return self.send(200, report(), "text/plain; charset=utf-8")
         m = re.fullmatch(r"/songs/([\w-]+\.mp3)", path)
         if m: return self.song(os.path.join(SONGS, m[1]))
