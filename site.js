@@ -7,29 +7,31 @@
   // what airs when: the same file the streaming PC follows. The lineup in config.js is only the spare
   try { cfg.lineup = dayPlan(await (await fetch('schedule.json', { cache: 'no-cache' })).json(), cfg) } catch (e) { console.warn(e) }
 
-  // the guide
+  // the guide. `off` is true when YouTube says we aren't live (live.js finds out)
+  let off = false, tick
   const drawGuide = () => {
     const now = Date.now()
     $('rail').firstElementChild.replaceChildren(...programs(now, 24, cfg).map((p, i) => {
       const s = cfg.shows[p.show], mins = Math.round((p.end - p.start) / 6e4), long = mins >= 45
-      const li = el('li', '', (long ? 'long' : '') + (cfg.live && !i ? ' on' : '')), box = el('div'), t = el('time', clock(p.start))
+      const li = el('li', '', (long ? 'long' : '') + (cfg.live && !off && !i ? ' on' : '')), box = el('div'), t = el('time', clock(p.start))
       li.style.setProperty('--m', mins); li.style.setProperty('--c', s.color)
       t.dateTime = new Date(p.start).toISOString()
       if (long) li.append(picture(p.show, ''))
-      if (cfg.live && !i && long) li.append(el('span', 'On now', 'now'))
+      if (cfg.live && !off && !i && long) li.append(el('span', 'On now', 'now'))
       box.append(t, el('b', long ? s.title : s.short || s.title)); li.append(box)
       return li
     }))
-    setTimeout(drawGuide, Math.max(1000, programAt(now, cfg).end - now + 500))
+    clearTimeout(tick); tick = setTimeout(drawGuide, Math.max(1000, programAt(now, cfg).end - now + 500))
     if (cfg.live) {
       const on = programAt(now, cfg), next = programAt(on.end, cfg)
-      $('status').textContent = `On now: ${cfg.shows[on.show].title}. Next at ${clock(next.start)}: ${cfg.shows[next.show].title}.`
+      $('status').textContent = off ? 'We’re off the air right now. This is our usual day.' : `On now: ${cfg.shows[on.show].title}. Next at ${clock(next.start)}: ${cfg.shows[next.show].title}.`
     }
   }
   const zone = new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts().find(p => p.type === 'timeZoneName').value
   $('zone').textContent = cfg.live ? `Times are yours (${zone}).` : `Here's how each day will run once we're on the air. Times are yours (${zone}).`
   if (cfg.live) $('gh').textContent = "What's on"
   drawGuide()
+  addEventListener('onair', e => { off = !e.detail; drawGuide() })
   const slide = d => $('rail').scrollBy({ left: d * $('rail').clientWidth * .7, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })
   $('back').onclick = () => slide(-1); $('fwd').onclick = () => slide(1)
 

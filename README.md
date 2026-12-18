@@ -55,3 +55,9 @@ It also:
 Scene names are in `schedule.json`. Theme songs (`control/themes.json`) are matched to them.
 
 **Sports scores key:** the person pastes their TheSportsDB key (the $9 plan) into the Control Center. It's saved on the PC in `%USERPROFILE%\tpn-control\keys.json` as `{"sportsdb": "..."}`. Read it from there; never ask for it in chat, log it or put it in a repo. v1 takes the key in the address; v2 (live scores) takes it in the `X-API-KEY` header. Don't show team logos or game footage.
+
+## The picture when we're off the air
+
+`live.js` covers the YouTube player with a picture of the show whenever YouTube says the channel isn't live, checks again every 3 minutes, and takes the picture away once the stream is back. Every site with a live player loads it from here: this one, TPN-bnb, TPN-History-Unearthed, TPN-sports, TPN-money, Church and yourweatherlive. `data-off` is the picture. If YouTube doesn't answer, the player is left as it is.
+
+YouTube also says "not live" when **Allow embedding** is off in the stream's settings, so keep that on.
