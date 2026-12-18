@@ -17,7 +17,7 @@ def paste(day):
     for scene, title, mins in day: when.setdefault(scene, [title, []])[1].append(at); at += mins
     L = ["The Puppet Network is a whole TV channel with nobody human on it. News, weather, sports, history, cooking, music and some very bad advice, all day and all night.", "", "WHAT'S ON (Pacific Time, every day)"]
     for scene, (title, T) in sorted(when.items(), key=lambda x: x[1][1][0]):
-        if scene == "Weather": continue
+        if scene in ("Weather", "Guide"): continue
         L.append(f"{' and '.join(clock(t) for t in T)}: {title}" + (f"{'' if title[-1] in '.!?' else '.'} {ABOUT[scene]}" if scene in ABOUT else ""))
     if "Weather" in when: L.append(f"Ten minutes before every hour, all day: {when['Weather'][0]}. {ABOUT['Weather']}")
     L += ["", "JOIN IN", "Say hello in the chat. When Omar's on, ask him anything."] + (["When Chat Happens! is on, type A, B, C or D to play. It's all practice for now, and the contest is coming."] if "Chat" in when else []) + (["When Jury Duty's on, type !case and what happened, or !guilty and !innocent to vote. Leave names out of it."] if "Court" in when else []) + ["Full guide and all the shows: https://www.thepuppet.network", "",

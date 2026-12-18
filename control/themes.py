@@ -31,6 +31,7 @@ def picture():
 
 def act(body):
     what, scene = body.get("do"), body.get("scene")
+    if what in ("themes", "theme_again") and core.on_air(): return core.LIVE
     if what == "themes":
         core.background(core.make_music, True)
     elif what == "theme_pick":

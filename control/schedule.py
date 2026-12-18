@@ -70,6 +70,7 @@ def next_times(t):
 
 def page(scene):
     s = now["plan"]["shows"][scene]
+    if scene == "Guide": return PAGES[scene]          # the schedule on the air, for the break in the middle of the day (guide.html)
     if scene == "REDACTED":            # straight from this PC while the newsroom runs, so new scenes air at once. Otherwise the public website
         n = core.NEWS; return "http://127.0.0.1:8010/broadcast/?obs" if n.pid and time.time() - n.answered < 60 else "https://www.watchredacted.com/broadcast/?obs"
     return f"http://127.0.0.1:{s['port']}/{s.get('page', 'studio/?obs')}" if "repo" in s else ""
@@ -83,7 +84,7 @@ def lineup():
     return [(a, b, c, False) for a, b, c in build(now["plan"], can)]
 
 
-PAGES = {"AIM TV": "http://127.0.0.1:8020/aimtv/show/", "News": "http://127.0.0.1:8007/studio/?obs", "Foiled": "http://127.0.0.1:8011/studio/?obs"}        # tpn_switcher.lua has the same ones
+PAGES = {"AIM TV": "http://127.0.0.1:8020/aimtv/show/", "News": "http://127.0.0.1:8007/studio/?obs", "Foiled": "http://127.0.0.1:8011/studio/?obs", "Guide": "http://127.0.0.1:8020/guide.html"}        # tpn_switcher.lua has the same ones
 seen = {"at": 0.0, "list": []}
 
 
@@ -123,6 +124,7 @@ def obs_say():
     said = script_says()
     if core.machine["switcher"] == "failed": return {"bad": True, "title": "The new switcher script couldn't be saved", "steps": [f"Copy {here} over {path}", "In OBS TPN, open Tools > Scripts, click tpn_switcher.lua, then click the round arrow under the list."]}
     if core.machine["switcher"] == "reload" and not (said and script_is_current(path)): return {"bad": True, "title": "OBS is still running the old switcher script", "steps": ["In OBS TPN, open Tools > Scripts.", "Click tpn_switcher.lua in the list.", "Click the round arrow under the list. The new shows and their scenes come in by themselves."]}
+    if said.get("trouble") == "true": return {"bad": True, "title": "The Please Stand By screen is on the air", "steps": ["To bring the shows back, untick Technical difficulties in OBS TPN, under Tools > Scripts. If you clicked the Stand By scene instead, click any other scene."]}
     if said.get("test") == "true": return {"bad": True, "title": "Test run is on", "steps": ["In OBS TPN, open Tools > Scripts and untick Test run. Until then every show lasts 1 minute."]}
     if not wanted(): return {"bad": True, "title": "OBS isn't following the TPN schedule", "steps": ["In OBS TPN, open Tools > Scripts, click tpn_switcher.lua and tick Follow the TPN schedule."]}
     if said.get("hold") == "true": return {"bad": False, "title": "Hold is on, so the show won't change", "steps": ["To let the schedule run again, open Tools > Scripts in OBS TPN and untick Hold."]}

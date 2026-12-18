@@ -68,6 +68,16 @@ The Control Center opens each show long before it airs, one at a time and soones
 
 A show that runs out of recorded parts on the air goes round again, longest ago first. It never waits on its title card.
 
+## The midday break
+
+From 12:00 to 12:30 the schedule itself is on the air (`Guide`, "Today on TPN"), so there's a time every day to fix things while the stream stays up. The screen is `control/guide.html`, served by the Control Center. It loads everything at the start, so the Control Center can be restarted while it's showing. To move the break, move the `Guide` line in `schedule.json`. Its scene can also be clicked in OBS at any other time, and the next show comes on when it's due.
+
+## Technical difficulties
+
+Tick **Technical difficulties** in the switcher script's window (1.11) and the `Stand By` scene goes up at once and stays. Untick it and whatever's due comes back. Clicking the `Stand By` scene does the same until another scene is clicked. It's a plain picture and a looping song from the Control Center's folder, so it doesn't need the Control Center, a web page or a working show. It's also the last thing the script falls back on.
+
+Making music takes over the graphics card and breaks up the stream, so those buttons are locked while OBS TPN is streaming, and the music maker stops if the stream starts.
+
 ## Never a black screen
 
 Every 5 seconds the Control Center writes `air.txt` beside the OBS script: which shows are running, and how long since each page was heard from. The script (1.10) uses it. If the show on the air isn't running, Weather fills in, or PPN, REDACTED or AIM TV. If it's running but its page has gone quiet, the script reloads the page, twice if needed, and then fills in. It goes back by itself once the show's page answers.

@@ -82,6 +82,7 @@ window.TPN = {
       title: 'Puppet Philosophy Network', short: 'PPN', color: '#123f27', link: 'https://tinymana.github.io/puppetphilosophy/', action: 'Start an argument',
       about: 'Otis, Bea and Winnie take on life’s big questions, such as whether you should lend a friend twenty dollars.'
     },
+    guide: { title: 'Today on TPN', short: 'TPN Guide', color: '#0b1f5c', quiet: true },      // the schedule screen in the midday break. Not a show, so it gets no card
     weather: {
       title: 'Your Weather Live', short: 'Weather', color: '#0f527c', link: 'https://www.yourweather.live', action: 'Get your forecast',
       about: 'Gus Grey and June Sunny with real forecasts from around the world, and opinions nobody asked for.'

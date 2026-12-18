@@ -38,7 +38,7 @@
   // the shows, with their air times over the next day
   const day = programs(Date.now(), 24, cfg), often = {}
   for (const p of day) (often[p.show] ??= []).push(p.start)
-  $('cards').append(...Object.entries(cfg.shows).filter(([id]) => often[id]).map(([id, s]) => {
+  $('cards').append(...Object.entries(cfg.shows).filter(([id, s]) => often[id] && !s.quiet).map(([id, s]) => {
     const a = el('article'), d = el('div'), go = el('a', s.action), at = [...new Map(often[id].map(t => [clock(t), new Date(t).getHours() * 60 + new Date(t).getMinutes()]))].sort((x, y) => x[1] - y[1]).map(x => x[0])
     a.style.setProperty('--c', s.color); go.href = s.link
     d.append(el('h3', s.title), el('p', s.about), el('p', at.length > 6 ? 'Between every show' : 'Daily at ' + new Intl.ListFormat('en').format(at), 'when'), go)

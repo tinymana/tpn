@@ -10,7 +10,7 @@
   airs at the same times every day. If OBS restarts, the right show comes back.
 ]]
 local obs = obslua
-local SCRIPT = "1.10"      -- raise this with every change here, so the Control Center knows which one OBS is running
+local SCRIPT = "1.11"      -- raise this with every change here, so the Control Center knows which one OBS is running
 
 -- settings (edited in the Scripts window)
 local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
@@ -24,6 +24,10 @@ local line = 0            -- which line of the lineup is on (a show can be on se
 local bump                -- { show=, key=, ends= } while the Up Next screen is up
 local preloaded           -- { source= } scene warming up off air
 local want_skip = false
+local STANDBY = "Stand By"
+local trouble = false      -- the Technical difficulties box
+local standing = false     -- whether the Please Stand By screen is up, by the box or by someone clicking its scene
+local resuming = false     -- the box was just unticked, so the show that's due comes back at once
 local jingle = 0           -- which jingle played last; jingle-1.mp3, jingle-2.mp3 and so on take turns
 local warned = {}
 local hotkey = obs.OBS_INVALID_HOTKEY_ID
@@ -330,7 +334,45 @@ local function name_taken(name)
   return true
 end
 
+-- The Please Stand By screen: a plain picture and a song that loops. No web page, so it works even when the Control Center,
+-- the shows or the graphics card don't. Both files live in the Control Center's folder. Returns true when it has just made the scene.
+local function make_standby()
+  if scene_exists(STANDBY) then return false end
+  local home = ((os.getenv("USERPROFILE") or os.getenv("HOME") or ""):gsub("\\", "/")) .. "/tpn-control/"
+  local f = io.open(home .. "art/stand-by.png", "rb")
+  if not f then return false end
+  f:close()
+  local made = obs.obs_scene_create(STANDBY)
+  if made == nil then return false end
+  local s = obs.obs_data_create()
+  obs.obs_data_set_string(s, "file", home .. "art/stand-by.png")
+  local pic = obs.obs_source_create("image_source", "Stand By picture", s, nil)
+  obs.obs_data_release(s)
+  if pic then
+    local item = obs.obs_scene_add(made, pic)
+    local info, size = obs.obs_video_info(), obs.vec2()
+    obs.obs_get_video_info(info)
+    size.x, size.y = info.base_width, info.base_height
+    obs.obs_sceneitem_set_bounds_type(item, obs.OBS_BOUNDS_SCALE_INNER)
+    obs.obs_sceneitem_set_bounds(item, size)
+    obs.obs_source_release(pic)
+  end
+  s = obs.obs_data_create()
+  obs.obs_data_set_bool(s, "is_local_file", true)
+  obs.obs_data_set_string(s, "local_file", home .. "hold.mp3")
+  obs.obs_data_set_bool(s, "looping", true)
+  obs.obs_data_set_bool(s, "restart_on_activate", true)
+  obs.obs_data_set_bool(s, "close_when_inactive", true)
+  local song = obs.obs_source_create("ffmpeg_source", "Stand By music", s, nil)
+  obs.obs_data_release(s)
+  if song then obs.obs_source_set_volume(song, 0.5); obs.obs_scene_add(made, song); obs.obs_source_release(song) end
+  obs.obs_scene_release(made)
+  say("Made the Stand By scene")
+  return true
+end
+
 local function make_missing_scene()
+  if make_standby() then return true end
   for _, s in ipairs(every_show()) do
     local url = s.page
     if url and not scene_exists(s.scene) and name_taken(s.scene) then
@@ -393,7 +435,7 @@ local air, air_at = {}, 0
 local since, on_scene = 0, ""          -- when the scene on the air came on
 local refreshed, tries = 0, 0
 local rescued                          -- { scene=, filler=, back= } the show that's being filled in for
-local FILLERS = { "Weather", "PPN", "REDACTED", "AIM TV" }
+local FILLERS = { "Weather", "PPN", "REDACTED", "AIM TV", STANDBY }
 
 local function read_air(now)
   if now - air_at < 4 then return end
@@ -518,8 +560,40 @@ end
 local function tell()
   local f = io.open(script_path() .. "switcher.txt", "w")
   if not f then return end
-  f:write(string.format("version=%s\nfollow=%s\nheard=%s\nhold=%s\ntest=%s\nscene=%s\nmissing=%s\n", SCRIPT, tostring(follow), tostring(heard), tostring(hold), tostring(test_mode), current_scene(), table.concat(missing_scenes(), ", ")))
+  f:write(string.format("version=%s\nfollow=%s\nheard=%s\nhold=%s\ntest=%s\nlive=%s\ntrouble=%s\nscene=%s\nmissing=%s\n", SCRIPT, tostring(follow), tostring(heard), tostring(hold), tostring(test_mode), tostring(obs.obs_frontend_streaming_active()), tostring(trouble or standing), current_scene(), table.concat(missing_scenes(), ", ")))
   f:close()
+end
+
+---------------------------------------------------------------- technical difficulties
+-- Ticking the box puts the Please Stand By screen up and stops the clock. Unticking it brings back whatever is due.
+-- Clicking the Stand By scene in OBS does the same, until another scene is clicked. Returns true while the screen is up.
+local function stand_by(now)
+  local here = current_scene()
+  if here ~= STANDBY then resuming = resuming and slot_ends == 0 end
+  if trouble then
+    resuming = false
+    if not standing then
+      if scene_exists(STANDBY) then
+        standing, ad, bump, rescued, want_skip = true, nil, nil, nil, false
+        end_preload()
+        go_to(STANDBY)
+        say("Technical difficulties: the Please Stand By screen is up")
+      elseif not make_standby() then
+        warn_once("The Please Stand By picture isn't here. Update the TPN Control Center to get it.")
+        return false
+      end
+    end
+    return true
+  end
+  if here == STANDBY and not rescued and not resuming then
+    if not standing then standing, ad, bump, want_skip = true, nil, nil, false; end_preload(); say("The Please Stand By screen is up") end
+    return true
+  end
+  if standing then
+    standing = false
+    if not resuming and #shows > 0 then local _, _, stops = slot_at(now); slot_ends = stops end      -- another scene was clicked: leave it on until the next show
+  end
+  return false
 end
 
 ---------------------------------------------------------------- the clock
@@ -544,6 +618,7 @@ local function tick()
   if now % 30 == 0 or now >= slot_ends then follow_schedule() end
   if now % 15 == 0 then tell() end
   read_air(now)
+  if stand_by(now) then return end
   if not ad and not bump and slot_ends > 0 and not want_skip and keep_picture(now) then return end
   if #shows == 0 then return end
 
@@ -587,7 +662,7 @@ local function tick()
     if now % 10 == 0 and slot_ends - now > 5 then right_page() get_ads_ready(now) end
     return
   else
-    if hold then return end
+    if hold and not resuming then return end
     local s, _, _, key, n = slot_at(now)
     line = n
     show = voted_show(key) or s
@@ -634,6 +709,7 @@ local function status()
   elseif not follow then out[#out + 1] = "Running your own list from the Lineup box."
   elseif heard then out[#out + 1] = "Following the TPN schedule."
   else out[#out + 1] = "<b>The TPN schedule isn't here yet.</b> Open the TPN Control Center and leave it running. Until then, your own list plays." end
+  if trouble or standing then out[#out + 1] = "<b>The Please Stand By screen is on the air.</b> Untick Technical difficulties to bring the shows back." end
   if hold then out[#out + 1] = "<b>Hold is on,</b> so the show won't change." end
   local gone = missing_scenes()
   if #gone == 0 then out[#out + 1] = "Every show has its scene."
@@ -667,6 +743,7 @@ function script_properties()
     obs.obs_property_set_description(obs.obs_properties_get(all, "day"), today())
     return true
   end)
+  obs.obs_properties_add_bool(p, "trouble", "Technical difficulties: show the Please Stand By screen")
   local f = obs.obs_properties_add_bool(p, "follow", "Follow the TPN schedule")
   if info then obs.obs_properties_add_text(p, "day", today(), info) end
   local own = obs.obs_properties_add_text(p, "lineup", "Your own list", obs.OBS_TEXT_MULTILINE)
@@ -702,6 +779,7 @@ function script_defaults(s)
   obs.obs_data_set_default_int(s, "preload_secs", 6)
   obs.obs_data_set_default_bool(s, "ads", true)
   obs.obs_data_set_default_string(s, "ad_dir", ((os.getenv("USERPROFILE") or os.getenv("HOME") or ""):gsub("\\", "/")) .. "/Videos/TPN Commercials")
+  obs.obs_data_set_default_bool(s, "trouble", false)
   obs.obs_data_set_default_bool(s, "hold", false)
   obs.obs_data_set_default_bool(s, "test", false)
 end
@@ -709,6 +787,9 @@ end
 function script_update(s)
   local t = obs.obs_data_get_bool(s, "test")
   if t ~= test_mode then test_mode = t; slot_ends = 0 end
+  local b = obs.obs_data_get_bool(s, "trouble")
+  if trouble and not b then standing, resuming, slot_ends = false, true, 0 end
+  trouble = b
   shows = read_lineup(obs.obs_data_get_string(s, "lineup"))
   follow, followed = obs.obs_data_get_bool(s, "follow"), ""
   block = math.max(1, obs.obs_data_get_int(s, "block"))

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Today on TPN</title>
+<style>
+@font-face{font-family:BC;font-style:italic;font-weight:800;src:url(art/barlow-condensed-latin-800-italic.woff2)}
+@font-face{font-family:BC;font-style:italic;font-weight:600;src:url(art/barlow-condensed-latin-600-italic.woff2)}
+@font-face{font-family:B;font-weight:400;src:url(art/barlow-latin-400-normal.woff2)}
+@font-face{font-family:B;font-weight:600;src:url(art/barlow-latin-600-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#03060f;overflow:hidden}
+#s{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;background:#081542;color:#fff;font:400 32px/1.35 B,"Segoe UI",sans-serif;overflow:hidden;font-variant-numeric:tabular-nums}
+#pic{position:absolute;left:0;top:0;width:1120px;height:631px;background:#03060f;overflow:hidden}
+#pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.07);transition:opacity .9s,transform 11s linear}
+#pic img.on{opacity:1;transform:none}
+#about{position:absolute;left:0;top:631px;width:1120px;height:317px;background:#0b1f5c;padding:34px 56px 0 64px}
+#when{display:inline-block;position:absolute;top:-38px;left:44px;background:#d90f1a;font:italic 800 46px/1 BC,"Arial Narrow",sans-serif;padding:14px 40px 16px 36px;clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%)}
+#title{font:italic 800 86px/.95 BC,"Arial Narrow",sans-serif;margin-top:26px;text-wrap:balance}
+#what{color:#c9d8ff;margin-top:14px;text-wrap:pretty}
+.in{animation:in .6s cubic-bezier(.2,.9,.3,1) both}@keyframes in{from{transform:translateX(-50px);opacity:0}}
+#list{position:absolute;left:1120px;top:0;width:800px;height:948px;padding:38px 0 0}
+#list header{display:flex;align-items:center;gap:26px;padding:0 60px 0 48px;height:126px}
+#list header img{width:150px}#list h1{font:italic 800 70px/.9 BC,"Arial Narrow",sans-serif}#list header p{font:600 25px/1 B;color:#c9d8ff;margin-top:10px}
+#win{position:absolute;left:0;right:0;top:190px;height:736px;overflow:hidden}
+#rows{list-style:none;padding:0;position:absolute;left:0;right:0;transition:transform .8s cubic-bezier(.6,0,.2,1)}
+#rows li{height:92px;display:grid;grid-template-columns:206px 1fr;align-items:center;padding:0 48px;font:italic 600 45px/.95 BC,"Arial Narrow",sans-serif;transition:background .4s,color .4s}
+#rows time{color:#a9c4ff;transition:color .4s}#rows li.on{background:#fff;color:#081542;font-weight:800}#rows li.on time{color:#d90f1a}
+#foot{position:absolute;left:0;right:0;top:948px;height:118px;background:#03060f;display:flex;align-items:center;padding:0 60px 0 64px;gap:40px}
+#soon{font:italic 800 52px/1 BC,"Arial Narrow",sans-serif;white-space:nowrap}#soon b{color:#ffd400;font-weight:800}
+#song{margin-left:auto;text-align:right;color:#c9d8ff;font-size:26px;line-height:1.3;max-width:760px}#song:empty{display:none}
+#bars{position:absolute;left:0;right:0;bottom:0;height:14px;display:flex}#bars i{flex:1}
+</style></head>
+<body><div id="s">
+<div id="pic"></div>
+<div id="about"><div id="when"></div><div id="title"></div><div id="what"></div></div>
+<div id="list"><header><img src="art/logo.webp" alt="The Puppet Network"><div><h1>Today on TPN</h1><p>Pacific time. Weather before every hour.</p></div></header><div id="win"><ul id="rows"></ul></div></div>
+<div id="foot"><div id="soon"></div><div id="song"></div></div>
+<div id="bars"><i style="background:#ffd400"></i><i style="background:#00d5f2"></i><i style="background:#4fd000"></i><i style="background:#ec1bf5"></i><i style="background:#ee0c18"></i><i style="background:#1443f2"></i></div>
+</div>
+<audio id="a"></audio>
+<script>
+// The schedule, on the air: during the midday break, and any time someone puts the Guide scene up in OBS.
+// Everything it needs is loaded at the start and kept, so the Control Center can be restarted or updated while this is showing.
+const $=i=>document.getElementById(i),ROW=92,SEE=8,HOLD=10000,PT='America/Los_Angeles';
+(onresize=()=>{const k=Math.min(innerWidth/1920,innerHeight/1080);$('s').style.transform=`scale(${k})`})();
+const clock=(t,z=PT)=>new Date(t*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:z});
+let day=[],rows=[],at=-1,sig='',songs=[],queue=[],turn=0;
+const now=()=>Date.now()/1000;
+
+async function look(){
+  try{const d=await(await fetch('/api/day',{cache:'no-store',signal:AbortSignal.timeout(8000)})).json();if(d.day.length)day=d.day}catch(e){console.warn(e)}
+  draw();setTimeout(look,day.length?30000:3000)
+}
+// what's still to come, one line a show. Weather is in the heading, and this screen isn't a show
+function draw(){
+  const list=day.filter(x=>x.start>now()&&x.id!='weather'&&x.id!='guide'),k=list.map(x=>x.start+x.id).join();
+  if(!list.length||k===sig)return;
+  const was=rows[at];sig=k;rows=list;
+  $('rows').replaceChildren(...rows.map(x=>{const l=document.createElement('li'),t=document.createElement('time'),b=document.createElement('span');t.textContent=clock(x.start);b.textContent=x.title;l.append(t,b);return l}));
+  for(const x of rows)if(!document.getElementById('p-'+x.pic)){const i=new Image();i.id='p-'+x.pic;i.alt='';i.onerror=()=>{i.onerror=null;i.src='https://www.thepuppet.network/img/'+x.pic+'.webp'};i.src='art/'+x.pic+'.webp';$('pic').append(i)}
+  at=was?rows.findIndex(x=>x.start===was.start):-1;
+  if(at<0)step();else mark();
+}
+function mark(){
+  [...$('rows').children].forEach((l,i)=>l.classList.toggle('on',i===at));
+  $('rows').style.transform=`translateY(${-ROW*Math.max(0,Math.min(at-3,rows.length-SEE))}px)`;
+}
+let timer;
+function step(){
+  clearTimeout(timer);timer=setTimeout(step,HOLD);if(!rows.length)return;
+  at=(at+1)%rows.length;const x=rows[at];mark();
+  for(const i of $('pic').children)i.classList.toggle('on',i.id==='p-'+x.pic);
+  $('when').textContent=`${clock(x.start)} Pacific, ${clock(x.start,'America/New_York')} Eastern`;
+  const t=$('title');t.textContent=x.title;t.style.fontSize='';for(let z=86;z>50&&t.offsetHeight>90;z-=4)t.style.fontSize=z+'px';
+  $('what').textContent=x.about?x.about.replace(/([^.!?])$/,'$1.'):'';
+  for(const e of [t,$('what')]){e.classList.remove('in');void e.offsetWidth;e.classList.add('in')}
+}
+function soon(){
+  const n=day.find(x=>x.start>now());if(!n)return;
+  const s=Math.max(0,Math.ceil(n.start-now())),h=Math.floor(s/3600),m=Math.floor(s/60)%60,p=v=>String(v).padStart(2,'0'),b=document.createElement('b');
+  b.textContent=h?`${h}:${p(m)}:${p(s%60)}`:`${m}:${p(s%60)}`;$('soon').replaceChildren(`${n.title} in `,b);
+  const o=$('soon');o.style.fontSize=n.title.length>30?'44px':'';
+}
+setInterval(soon,250);setInterval(draw,2000);
+
+// quiet music from AIM TV's own songs
+const a=$('a');
+async function music(){
+  if(!queue.length){
+    try{songs=(await(await fetch('/aimtv/show/playlist.json',{cache:'no-store',signal:AbortSignal.timeout(8000)})).json()).songs||[]}catch(e){console.warn(e)}
+    const calm=songs.filter(s=>/^(Lo-fi|Chill house|Jazz lounge|Ambient|Dream pop)$/.test(s.kind));
+    queue=(calm.length?calm:songs).map(s=>[Math.random(),s]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+  }
+  const s=queue.pop(),mine=++turn;if(!s){$('song').textContent='';return setTimeout(music,10000)}
+  const again=w=>{if(mine===turn){turn++;setTimeout(music,w)}};
+  a.onended=()=>again(600);a.onerror=()=>again(4000);
+  a.src=s.url;a.play().then(()=>{const l=document.createElement('div');l.textContent=`Music: ${s.title}`;const b=document.createElement('div');b.textContent=`${s.artist}, from AIM TV`;$('song').replaceChildren(l,b)},()=>again(4000));
+}
+setInterval(()=>{const n=day.find(x=>x.start>now()),left=n?n.start-now():99;a.volume=.7*Math.max(0,Math.min(1,left/4))},100);
+document.fonts.ready.then(look);music();
+</script></body></html>

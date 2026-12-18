@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.14.1"
+VERSION = "1.15"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -286,6 +286,12 @@ def slots(now=None, count=8):
         if t >= day_end:
             i, day_end = 0, day_end + 86400
     return out
+
+
+def day_ahead():
+    """The next 24 hours for the schedule screen (guide.html)."""
+    now = time.time()
+    return {"day": [{"id": a, "title": b, "start": c, "end": d, "pic": a.replace(" ", ""), "about": next((v for k, v in youtube.ABOUT.items() if k.lower() == a), "")} for a, b, c, d in slots(now, 64) if c < now + 86400]}
 
 
 def needed(now):
@@ -662,6 +668,7 @@ def watch_once():
         mine.pop(p, None)
     rows = connections()
     machine["newsroom"] = any(p == 8010 and w for p, _, _, w in rows)
+    if music["making"] and music["state"] == "working" and on_air(): note("TPN went live, so the music maker stopped. It carries on from there next time."); stop_music()
     line = slots(now); slot, live = line[0][2], line[0][0]
     soon = {live} | {x[0] for x in line if x[2] - now < 90}          # on the air, or about to be
     if run["ahead"] and ahead_for[0] != slot: run["ahead"] = False           # it lasts until the next show
@@ -785,10 +792,20 @@ def new_switcher():
         machine["switcher"] = "failed"; log("switcher:", e)
 
 
+def hold_music():
+    """The song for the Please Stand By screen: one calm one from AIM TV, kept here so the switcher always finds it."""
+    to = os.path.join(HERE, "hold.mp3")
+    if os.path.exists(to): return
+    s = next((x for x in songs() if x["kind"] == "Lo-fi"), None)
+    try:
+        if s: shutil.copyfile(os.path.join(SONGS, s["id"] + ".mp3"), to + ".new"); os.replace(to + ".new", to); log("stand by music:", s["title"])
+    except OSError as e: log("stand by music:", e)
+
+
 def keep_switcher():
     """OBS may only be set up after this program opens, so it keeps looking."""
     while True:
-        new_switcher(); time.sleep(60)
+        new_switcher(); hold_music(); time.sleep(60)
 
 
 # ---------------------------------------------------------------- music
@@ -953,6 +970,14 @@ def say_music(text, state="working"):
     music.update(state=state, text=text, since=time.time())
 
 
+LIVE = "TPN is live, and making music takes over the whole graphics card, which breaks up the stream. Press this after you stop streaming in OBS."
+
+
+def on_air():
+    """Whether OBS TPN is streaming. An older switcher script can't say, so then an open OBS counts as live."""
+    return machine["obs"] == "tpn" and schedule.script_says().get("live", "true") == "true"
+
+
 def stop_music():
     music["state"] = "stopping"
     p = music_proc[0]
@@ -961,6 +986,7 @@ def stop_music():
 
 
 def make_music(themes_only=False):
+    if on_air(): return
     if music["state"] in ("working", "stopping"):
         return
     if not aim["catalog"]:
@@ -1301,7 +1327,9 @@ def act(body):
     slot = slots()[0][2]
     if what == "start_all": background(big_button)
     elif what == "stop_all": background(all_off)
-    elif what == "music": background(make_music)
+    elif what == "music":
+        if on_air(): return LIVE
+        background(make_music)
     elif what == "music_stop": stop_music()
     elif str(what).startswith("theme"): return themes.act(body)
     elif str(what).startswith("scores"): return scores.act(body)
@@ -1334,7 +1362,7 @@ def picture():
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": s.getting, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "early": ahead["id"] == s.id, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "desk": s.port if s.id in OWN and s.id != "news" else 0, "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], "addresses": schedule.addresses(), "obs_say": schedule.obs_say(), **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "live": on_air(), "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], "addresses": schedule.addresses(), "obs_say": schedule.obs_say(), **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
@@ -1390,6 +1418,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if not self.ours():
             return self.send(403, {"error": "no"})
         if path == "/api/state": return self.send(200, picture())
+        if path == "/api/day": return self.send(200, day_ahead())
         if path == "/api/youtube": return self.send(200, youtube.picture())
         if path == "/api/report": return self.send(200, report(), "text/plain; charset=utf-8")
         m = re.fullmatch(r"/songs/([\w-]+\.mp3)", path)
