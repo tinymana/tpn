@@ -20,7 +20,7 @@ window.TPN = {
   // [picture in img/cast, name, show]
   cast: [
     ['clyde', 'Reverend Clyde', 'church'], ['walter', 'Walter Graves', 'redacted'], ['vivian', 'Vivian Cross', 'redacted'],
-    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['zara', 'Dr. Zara', 'history'], ['desire', 'Lady Desire', 'morning'], ['barry', 'Billion Barry Goldberg', 'goldberg'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
+    ['hugh', 'Hugh Blue', 'news'], ['dash', 'Dash', 'news'], ['lenny', 'Lenny Leek', 'foiled'], ['hank', 'Hank Doubt', 'foiled'], ['mick', 'Mick Calder', 'sports'], ['linda', 'Miss Linda', 'psychic'], ['zara', 'Dr. Zara', 'history'], ['desire', 'Lady Desire', 'morning'], ['barry', 'Billion Barry Goldberg', 'goldberg'], ['valentina', 'Valentina Vega', 'chat'], ['omar', 'Omar', 'omar'], ['gus', 'Gus Grey', 'weather'], ['june', 'June Sunny', 'weather'],
     ['otis', 'Otis', 'ppn'], ['bea', 'Bea', 'ppn'], ['winnie', 'Winnie', 'ppn'],
     ['skip', 'Skip Static', 'aimtv'], ['deedee', 'Dee Dee Decibel', 'aimtv'], ['lint', 'DJ Lint', 'aimtv']
   ],
@@ -69,6 +69,10 @@ window.TPN = {
     goldberg: {
       title: 'Goldberg’s Billions', short: 'Billions', color: '#0b3a2b', link: 'https://tinymana.github.io/TPN-money/', action: 'Check the numbers',
       about: 'The market numbers are real. The billionaire isn’t. Billion Barry Goldberg explains money from a penthouse he calls the small one. It isn’t financial advice.'
+    },
+    chat: {
+      title: 'Chat Happens!', color: '#0b1a6b', link: 'https://tinymana.github.io/TPN-chat-happens/', action: 'Play a question',
+      about: 'The trivia game the chat plays. Valentina Vega asks, you type one letter, and the player with the most points at the end of the month becomes a puppet.'
     },
     ppn: {
       title: 'Puppet Philosophy Network', short: 'PPN', color: '#123f27', link: 'https://tinymana.github.io/puppetphilosophy/', action: 'Start an argument',

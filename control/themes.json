@@ -505,5 +505,44 @@
   "key": "F major",
   "seconds": 17,
   "lyrics": "[Chorus]\nButter in the pan, love down the drain\nGood morning, sugar, let's start again!\nBreakfast and Breakups!"
+ },
+ {
+  "id": "chat-1",
+  "scene": "Chat",
+  "name": "Chat Happens!",
+  "title": "Chat Happens! theme, version 1",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "1970s television game show theme, big brass fanfare, bright organ, handclaps, fast walking bass, excited female lead with a cheering chorus, huge final hit",
+  "bpm": 134,
+  "key": "C major",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nA, B, C or D!\nType it in and play with me!\nChat Happens!"
+ },
+ {
+  "id": "chat-2",
+  "scene": "Chat",
+  "name": "Chat Happens!",
+  "title": "Chat Happens! theme, version 2",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "latin big band game show theme, congas, timbales, punchy trumpets, piano montuno, glamorous female lead, crowd shouting along, huge final hit",
+  "bpm": 134,
+  "key": "C major",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nA, B, C or D!\nType it in and play with me!\nChat Happens!"
+ },
+ {
+  "id": "chat-3",
+  "scene": "Chat",
+  "name": "Chat Happens!",
+  "title": "Chat Happens! theme, version 3",
+  "artist": "TPN",
+  "kind": "Theme",
+  "style": "1970s television game show theme, big brass fanfare, bright organ, handclaps, fast walking bass, excited female lead with a cheering chorus, huge final hit",
+  "bpm": 134,
+  "key": "C major",
+  "seconds": 16,
+  "lyrics": "[Chorus]\nA, B, C or D!\nType it in and play with me!\nChat Happens!"
  }
 ]

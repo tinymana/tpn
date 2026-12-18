@@ -13,7 +13,8 @@
   "History": {"title": "History Unearthed", "ready": true, "repo": "TPN-History-Unearthed", "main": "show/server.py", "port": 8014, "page": "studio/?obs"},
   "Psychic": {"title": "Deh Card Don't Lie", "ready": true, "repo": "TPN-psychic", "main": "parlour/server.py", "port": 8012, "page": "studio/?obs"},
   "Goldberg": {"title": "Goldberg's Billions", "ready": true, "repo": "TPN-money", "main": "show/server.py", "port": 8016, "page": "studio/?obs"},
-  "Morning": {"title": "Breakfast and Breakups", "ready": true, "repo": "TPN-bnb", "main": "show/server.py", "port": 8015, "page": "studio/?obs"}
+  "Morning": {"title": "Breakfast and Breakups", "ready": true, "repo": "TPN-bnb", "main": "show/server.py", "port": 8015, "page": "studio/?obs"},
+  "Chat": {"title": "Chat Happens!", "ready": false, "repo": "TPN-chat-happens", "main": "show/server.py", "port": 8017, "page": "studio/?obs"}
  },
  "day": [
   ["00:00", "AIM TV"],
@@ -47,7 +48,8 @@
   ["17:50", "Weather"],
   ["18:00", "Sports", ["REDACTED"]],
   ["18:50", "Weather"],
-  ["19:00", "History", [["Omar", 41], ["PPN", 9]]],
+  ["19:00", "Chat", ["History"]],
+  ["19:25", "History", ["Omar"]],
   ["19:50", "Weather"],
   ["20:00", "Church"],
   ["20:50", "Weather"],
