@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.14"
+VERSION = "1.14.1"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -647,7 +647,8 @@ def tell_switcher(now):
     lines = [f"time={int(now)}"]
     for s in SHOWS:
         scene = next((k for k in (schedule.now["plan"] or {"shows": {}})["shows"] if k.lower() == s.id), None)
-        if scene and s.found: lines.append(f"{scene}|{'up' if s.pid and now - s.answered < 40 else 'down'}|{int(min(9999, now - s.used))}|{20 if s.id in OWN else 90}")
+        bare = s.id in OWN and s.id != "news" and ((s.health or {}).get("ready") or 0) < 3          # it's open, but there's next to nothing recorded to play
+        if scene and s.found: lines.append(f"{scene}|{'up' if s.pid and now - s.answered < 40 and not bare else 'down'}|{int(min(9999, now - s.used))}|{20 if s.id in OWN else 90}")
     try:
         to = os.path.join(os.path.dirname(path), "air.txt")
         with open(to + ".new", "w", encoding="utf-8", newline="\n") as f: f.write("\n".join(lines) + "\n")
