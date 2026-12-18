@@ -67,3 +67,7 @@ YouTube also says "not live" when **Allow embedding** is off in the stream's set
 The Control Center opens each show long before it airs, one at a time and soonest first, and leaves it open until every line is recorded. It stays out of the way: never during AIM TV, Weather or Church, never while music is being made, and it closes if a show that airs sooner needs the graphics card. A show with fewer than 6 recorded parts doesn't go on the air. Its stand-in keeps the hour. `control/recorded.json` on the PC holds the counts.
 
 A show that runs out of recorded parts on the air goes round again, longest ago first. It never waits on its title card.
+
+## Never a black screen
+
+Every 5 seconds the Control Center writes `air.txt` beside the OBS script: which shows are running, and how long since each page was heard from. The script (1.10) uses it. If the show on the air isn't running, Weather fills in, or PPN, REDACTED or AIM TV. If it's running but its page has gone quiet, the script reloads the page, twice if needed, and then fills in. It goes back by itself once the show's page answers.

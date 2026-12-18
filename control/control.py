@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.13.1"
+VERSION = "1.14"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -640,6 +640,21 @@ def watch():
         time.sleep(5)
 
 
+def tell_switcher(now):
+    """air.txt, beside the OBS script: which shows are running here, and how long since each page was heard from. The script keeps the picture up with it."""
+    path, _ = switcher_path()
+    if not path: return
+    lines = [f"time={int(now)}"]
+    for s in SHOWS:
+        scene = next((k for k in (schedule.now["plan"] or {"shows": {}})["shows"] if k.lower() == s.id), None)
+        if scene and s.found: lines.append(f"{scene}|{'up' if s.pid and now - s.answered < 40 else 'down'}|{int(min(9999, now - s.used))}|{20 if s.id in OWN else 90}")
+    try:
+        to = os.path.join(os.path.dirname(path), "air.txt")
+        with open(to + ".new", "w", encoding="utf-8", newline="\n") as f: f.write("\n".join(lines) + "\n")
+        os.replace(to + ".new", to)
+    except OSError: pass
+
+
 def watch_once():
     now = time.time()
     for p in [p for p, t in list(mine.items()) if now - t > 600]:
@@ -699,6 +714,7 @@ def watch_once():
                 note(f"{s.name} is all recorded, so its voices are closed until it airs." if s.rehearsed else f"Closed the voices for {s.name} to free the graphics card. They come back before it airs."); stop(s)
         finally:
             s.lock.release()
+    tell_switcher(time.time())
 
 
 # ---------------------------------------------------------------- commercials

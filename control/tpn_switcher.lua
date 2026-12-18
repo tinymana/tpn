@@ -10,7 +10,7 @@
   airs at the same times every day. If OBS restarts, the right show comes back.
 ]]
 local obs = obslua
-local SCRIPT = "1.9"      -- raise this with every change here, so the Control Center knows which one OBS is running
+local SCRIPT = "1.10"      -- raise this with every change here, so the Control Center knows which one OBS is running
 
 -- settings (edited in the Scripts window)
 local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
@@ -385,6 +385,98 @@ local function right_page()
   end
 end
 
+---------------------------------------------------------------- never a black screen
+-- The Control Center writes air.txt every few seconds: which shows are running on this PC, and how long since each one's page was heard from.
+-- OBS never tries a page again once it has failed to load, so that's done here. If a show isn't there at all, another one fills in until it is.
+
+local air, air_at = {}, 0
+local since, on_scene = 0, ""          -- when the scene on the air came on
+local refreshed, tries = 0, 0
+local rescued                          -- { scene=, filler=, back= } the show that's being filled in for
+local FILLERS = { "Weather", "PPN", "REDACTED", "AIM TV" }
+
+local function read_air(now)
+  if now - air_at < 4 then return end
+  air_at = now; air = {}
+  local f = io.open(script_path() .. "air.txt", "r")
+  if not f then return end
+  local at = tonumber((f:read("*l") or ""):match("^time=(%d+)")) or 0
+  if math.abs(now - at) < 40 then
+    for line in f:lines() do
+      local scene, state, quiet, patience = line:match("^(.-)|(%a+)|(%d+)|(%d+)")
+      if scene then air[scene] = { up = state == "up", quiet = tonumber(quiet), patience = tonumber(patience) } end
+    end
+  end
+  f:close()
+end
+
+local function is_down(scene) return air[scene] ~= nil and not air[scene].up end
+
+local function refresh_page(scene)
+  local src = obs.obs_get_source_by_name(scene)
+  if src == nil then return end
+  local items = obs.obs_scene_enum_items(obs.obs_scene_from_source(src))
+  for _, item in ipairs(items or {}) do
+    local x = obs.obs_sceneitem_get_source(item)
+    if obs.obs_source_get_unversioned_id(x) == "browser_source" then
+      local props = obs.obs_source_properties(x)
+      local b = props and obs.obs_properties_get(props, "refreshnocache")
+      if b then obs.obs_property_button_clicked(b, x) end
+      if props then obs.obs_properties_destroy(props) end
+    end
+  end
+  if items then obs.sceneitem_list_release(items) end
+  obs.obs_source_release(src)
+end
+
+local function filler_for(scene)
+  for _, s in ipairs(FILLERS) do if s ~= scene and scene_exists(s) and not is_down(s) then return s end end
+end
+
+local function fill_in(scene, now)
+  local other = filler_for(scene)
+  if not other then return false end
+  rescued = { scene = scene, filler = other, ends = slot_ends }
+  go_to(other)
+  say(scene .. " isn't running, so " .. other .. " is filling in")
+  return true
+end
+
+-- Returns true when it has just done something, so nothing else happens in the same second.
+local function keep_picture(now)
+  local here = current_scene()
+  if here ~= on_scene then on_scene, since, tries, refreshed = here, now, 0, 0 end
+  if rescued then
+    if here ~= rescued.filler or now >= rescued.ends then rescued = nil return false end       -- changed by hand, or the next show is due
+    local a = air[rescued.scene]
+    if rescued.back then
+      if a and a.up and a.quiet < 10 and now >= rescued.back then                              -- its page is there and talking
+        local scene = rescued.scene
+        rescued = nil
+        go_to(scene)
+        obs.timer_add(release_preload, 3000)
+        say("Back to " .. scene)
+        return true
+      elseif now > rescued.back + 45 then end_preload(); rescued.back, rescued.again = nil, now + 30 end
+    elseif a and a.up and rescued.ends - now > 60 and now >= (rescued.again or 0) then
+      refresh_page(rescued.scene); preload(rescued.scene); rescued.back = now + 12
+    end
+    return false
+  end
+  local a = air[here]
+  if not a then return false end
+  if not a.up then
+    if now - since > 8 then return fill_in(here, now) end
+  elseif now - since > a.patience and a.quiet > a.patience and now - refreshed > 30 then
+    if tries >= 2 then return fill_in(here, now) end
+    tries, refreshed = tries + 1, now
+    refresh_page(here)
+    say("Reloaded the page for " .. here)
+    return true
+  end
+  return false
+end
+
 local function start_ad(show, now)
   if not ads_on or not ads_ready or now < ads_ready + 3 or not scene_exists(AD_SCENE) then return false end
   local file = next_ad()
@@ -451,6 +543,8 @@ local function tick()
   local now = os.time()
   if now % 30 == 0 or now >= slot_ends then follow_schedule() end
   if now % 15 == 0 then tell() end
+  read_air(now)
+  if not ad and not bump and slot_ends > 0 and not want_skip and keep_picture(now) then return end
   if #shows == 0 then return end
 
   -- one new scene at a time, and never in the same second as a change of scene
@@ -471,6 +565,7 @@ local function tick()
     if now >= bump.ends then
       local show = bump.show
       bump = nil
+      if is_down(show.scene) and fill_in(show.scene, now) then obs.timer_add(release_preload, 3000) return end
       go_to(show.scene)
       say("On air: " .. show.title)
       obs.timer_add(release_preload, 3000)
@@ -519,7 +614,7 @@ end
 
 function release_preload()
   obs.remove_current_callback()
-  if not bump then end_preload() end
+  if not bump and not rescued then end_preload() end
 end
 
 ---------------------------------------------------------------- the Scripts window
