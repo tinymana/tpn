@@ -68,6 +68,26 @@ def lineup():
     return [(a, b, c, False) for a, b, c in build(now["plan"], can)]
 
 
+PAGES = {"AIM TV": "http://127.0.0.1:8020/aimtv/show/", "News": "http://127.0.0.1:8007/studio/?obs", "Foiled": "http://127.0.0.1:8011/studio/?obs"}        # tpn_switcher.lua has the same ones
+seen = {"at": 0.0, "list": []}
+
+
+def addresses():
+    """Every show's address for OBS, and whether OBS has a scene for it yet. OBS writes its scenes down when they change, so this only ever reads that file."""
+    if time.time() - seen["at"] < 15 or not now["plan"]: return seen["list"]
+    d = core.read_json(os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json"), {}); urls, scenes, out = {}, {}, []
+    try:
+        for x in d.get("sources", []):
+            if x.get("id") == "browser_source": urls[x["name"]] = str(x["settings"].get("url", ""))
+            elif x.get("id") == "scene": scenes[x["name"]] = [i.get("name") for i in x["settings"].get("items", [])]
+    except (KeyError, TypeError, AttributeError): pass
+    for scene, s in now["plan"]["shows"].items():
+        if not s["ready"]: continue
+        mine = next((urls[n] for n in scenes.get(scene, []) if urls.get(n)), ""); url = (page(scene) if "repo" in s or scene == "REDACTED" else PAGES.get(scene)) or mine
+        out.append({"scene": scene, "title": s["title"], "url": url, "has": scene in scenes if scenes else None})
+    seen.update(at=time.time(), list=out); return out
+
+
 def wanted():
     """Follow the TPN schedule, in the script's settings. It's on unless someone turned it off."""
     d = core.read_json(os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json"), {})

@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.10.2"
+VERSION = "1.11"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -1239,8 +1239,8 @@ def picture():
         st = s.state()
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": s.getting, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
-                    "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+                    "desk": s.port if s.id in OWN and s.id != "news" else 0, "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], "addresses": schedule.addresses(), **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 

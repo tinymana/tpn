@@ -46,6 +46,7 @@ label{display:flex;gap:10px;align-items:center;cursor:pointer;min-height:32px}in
 #yt{background:#143078}#yt summary{padding:16px var(--gap);cursor:pointer;min-height:44px}#yt summary .d{font-size:26px}#yt>div{padding:4px var(--gap) 26px;display:grid;gap:16px}#yt p{color:var(--ice)}
 .cp{display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:start}.cp label{grid-column:1/-1;font-weight:600;min-height:0;cursor:default}.cp input,.cp textarea{width:100%;height:auto;font:16px/1.45 B,"Segoe UI",sans-serif;color:#fff;background:#0b1c4d;border:1px solid #ffffff40;padding:9px 12px;resize:vertical}
 @media(max-width:700px){.cp{grid-template-columns:1fr}}
+#addr{background:var(--navy)}#addr summary{padding:16px var(--gap);cursor:pointer;min-height:44px}#addr summary .d{font-size:26px}#addr>div{padding:4px var(--gap) 28px}#addr p{color:var(--ice);max-width:85ch;margin-bottom:18px}#alist{display:grid;grid-template-columns:1fr 1fr;gap:20px 40px}.ad{grid-template-columns:1fr auto;align-content:start}.ad span{grid-column:1/-1;color:var(--ice);font-size:15px}.ad .no{color:var(--wait);font-weight:600}@media(max-width:980px){#alist{grid-template-columns:1fr}}
 /* the shows */
 main{padding:26px var(--gap) 40px}
 .head{display:flex;flex-wrap:wrap;align-items:end;gap:10px 30px;justify-content:space-between;margin-bottom:14px}
@@ -105,6 +106,8 @@ footer{display:grid;grid-template-columns:1fr auto;gap:18px 40px;padding:24px va
   <div class="cp"><label for="yt2">Description, with today's lineup</label><textarea id="yt2" readonly rows="10"></textarea><button data-copy="yt2" class="red">Copy description</button></div>
   <div class="cp"><label for="yt3">Tags</label><input id="yt3" readonly><button data-copy="yt3">Copy tags</button></div>
   <p>In <a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a>, open the live stream, click <b>Edit</b>, and paste each one into its box. Then click <b>Save</b>.</p></div></details>
+<details id="addr"><summary><span class="d">Show addresses for OBS</span></summary><div>
+  <p>OBS TPN makes a scene for each new show by itself, so you don't normally need these. If one's missing, make a scene with the exact name shown here, add a <b>Browser</b> source, paste the address, set it to 1920 by 1080, and tick <b>Control audio via OBS</b> and <b>Shutdown source when not visible</b>.</p><div id="alist"></div></div></details>
 <main>
   <div class="head"><h2>On this PC</h2><label><input type="checkbox" id="ahead"> Load the next show now too (tick this before you press Next show now in OBS)</label></div>
   <div id="shows"></div>
@@ -157,7 +160,9 @@ function details(s){
     if(s.id=='omar'&&s.health){if(s.health.voice===false)a.push(s.health.voice_error?'voice didn\u2019t load':'voice still loading');if(s.health.chat)a.push('YouTube chat: '+s.health.chat)}
     if(s.update)a.push('new voices are ready to install (takes about a minute off air)');return a.join(' \u00b7 ')||'Waiting for its show.'}
   const n=S.slots.slice(1).find(x=>x.id==s.id);return S.run.on&&n?`Comes on ${s.id=='news'||DESK[s.id]?12:5} minutes before `+time(n.start)+'.':''}
+function addresses(){const L=S.addresses||[],k=JSON.stringify(L);if($('#alist').dataset.s===k)return;$('#alist').dataset.s=k;$('#alist').replaceChildren(...L.map((x,i)=>{const d=document.createElement('div'),l=document.createElement('label'),f=document.createElement('input'),b=document.createElement('button'),n=document.createElement('span');d.className='cp ad';f.id='ad'+i;f.readOnly=true;f.value=x.url||'Already in OBS';l.htmlFor=f.id;l.textContent=x.title;n.textContent=`Scene name: ${x.scene}`+(x.has===true?'. In OBS':x.has===false?'. Not in OBS yet':'');n.className=x.has===false?'no':'';b.textContent='Copy address';b.hidden=!x.url;b.onclick=async()=>{try{await navigator.clipboard.writeText(f.value)}catch(e){f.select();document.execCommand('copy')}b.textContent='Copied';setTimeout(()=>b.textContent='Copy address',1600)};d.append(l,f,b,n);return d}))}
 function draw(){
+  for(const s of S.shows)if(s.desk)DESK[s.id]=s.desk;addresses();
   txt($('#ver'),S.version?'Version '+S.version:'');
   const on=S.run.on,b=$('#big'),busy=S.starting;
   document.title=(on?'\u25CF ':'')+'TPN Control Center';
