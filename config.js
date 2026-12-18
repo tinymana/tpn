@@ -47,7 +47,7 @@ window.TPN = {
       about: 'Walter has a theory. Vivian has the page number. Two puppet reporters read real public records and argue about what they say.'
     },
     foiled: {
-      title: 'FOILED!', color: '#5b2a12', link: 'https://www.youtube.com/@watchtpn/live', action: 'Watch on YouTube',
+      title: 'FOILED!', color: '#5b2a12', link: 'https://tinymana.github.io/TPN-Foiled/', action: 'Question the evidence',
       about: 'Lenny Leek believes everything. Hank Doubt believes nothing, least of all in Yetis, and will not be discussing his fur. A conspiracy comedy from a secret bunker.'
     },
     sports: {
