@@ -72,7 +72,7 @@ window.TPN = {
     },
     chat: {
       title: 'Chat Happens!', color: '#0b1a6b', link: 'https://tinymana.github.io/TPN-chat-happens/', action: 'Play a question',
-      about: 'The trivia game the chat plays. Valentina Vega asks, you type one letter, and the player with the most points at the end of the month becomes a puppet.'
+      about: 'The trivia game the chat plays. Valentina Vega asks, you type one letter, and she has something to say about it. It’s practice for now, and the contest is on its way.'
     },
     court: {
       title: 'Jury Duty with Judge Grudge', short: 'Jury Duty', color: '#5c1420', link: 'https://tinymana.github.io/TPN-Jury-Duty/', action: 'Vote on a case',
