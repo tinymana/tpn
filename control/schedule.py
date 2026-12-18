@@ -75,22 +75,51 @@ seen = {"at": 0.0, "list": []}
 def addresses():
     """Every show's address for OBS, and whether OBS has a scene for it yet. OBS writes its scenes down when they change, so this only ever reads that file."""
     if time.time() - seen["at"] < 15 or not now["plan"]: return seen["list"]
-    d = core.read_json(os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json"), {}); urls, scenes, out = {}, {}, []
+    d = core.read_json(core.obs_file(), {}); urls, scenes, out = {}, {}, []
     try:
         for x in d.get("sources", []):
             if x.get("id") == "browser_source": urls[x["name"]] = str(x["settings"].get("url", ""))
             elif x.get("id") == "scene": scenes[x["name"]] = [i.get("name") for i in x["settings"].get("items", [])]
     except (KeyError, TypeError, AttributeError): pass
+    said = script_says(); gone = said["missing"].split(", ") if "missing" in said else None        # the script knows better than the file, which OBS only writes now and then
     for scene, s in now["plan"]["shows"].items():
         if not s["ready"]: continue
         mine = next((urls[n] for n in scenes.get(scene, []) if urls.get(n)), ""); url = (page(scene) if "repo" in s or scene == "REDACTED" else PAGES.get(scene)) or mine
-        out.append({"scene": scene, "title": s["title"], "url": url, "has": scene in scenes if scenes else None})
+        out.append({"scene": scene, "title": s["title"], "url": url, "has": scene not in gone if gone is not None else scene in scenes if scenes else None})
     seen.update(at=time.time(), list=out); return out
+
+
+def script_says():
+    """What the script last saw in OBS (switcher.txt, every 15 seconds while OBS is open). Empty when it's old or not there."""
+    path, _ = core.switcher_path()
+    if not path: return {}
+    f = os.path.join(os.path.dirname(path), "switcher.txt")
+    try:
+        if time.time() - os.path.getmtime(f) > 60: return {}
+        with open(f, encoding="utf-8") as x: return dict(l.rstrip("\n").split("=", 1) for l in x if "=" in l)
+    except (OSError, ValueError): return {}
+
+
+def obs_say():
+    """What, if anything, OBS needs from a person, in plain words: {"title", "steps", "bad"}. None when there's nothing to say."""
+    if core.machine["obs"] != "tpn": return None
+    path, _ = core.switcher_path(); here = os.path.join(core.HERE, "tpn_switcher.lua")
+    if not path: return {"bad": True, "title": "OBS TPN doesn't have the switcher script", "steps": ["In OBS TPN, open Tools > Scripts.", f"Click + and choose {here}", "Wait a minute. The scenes make themselves."]}
+    said = script_says()
+    if core.machine["switcher"] == "failed": return {"bad": True, "title": "The new switcher script couldn't be saved", "steps": [f"Copy {here} over {path}", "In OBS TPN, open Tools > Scripts, click tpn_switcher.lua, then click the round arrow under the list."]}
+    if core.machine["switcher"] == "reload" and not (said and script_is_current(path)): return {"bad": True, "title": "OBS is still running the old switcher script", "steps": ["In OBS TPN, open Tools > Scripts.", "Click tpn_switcher.lua in the list.", "Click the round arrow under the list. The new shows and their scenes come in by themselves."]}
+    if said.get("test") == "true": return {"bad": True, "title": "Test run is on", "steps": ["In OBS TPN, open Tools > Scripts and untick Test run. Until then every show lasts 1 minute."]}
+    if not wanted(): return {"bad": True, "title": "OBS isn't following the TPN schedule", "steps": ["In OBS TPN, open Tools > Scripts, click tpn_switcher.lua and tick Follow the TPN schedule."]}
+    if said.get("hold") == "true": return {"bad": False, "title": "Hold is on, so the show won't change", "steps": ["To let the schedule run again, open Tools > Scripts in OBS TPN and untick Hold."]}
+    if said.get("missing"): return {"bad": False, "title": "OBS is making scenes", "steps": [f"Still to come: {said['missing']}. They're made one at a time, a few seconds apart."]}
+    return None
 
 
 def wanted():
     """Follow the TPN schedule, in the script's settings. It's on unless someone turned it off."""
-    d = core.read_json(os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json"), {})
+    said = script_says().get("follow")
+    if said: return said == "true"
+    d = core.read_json(core.obs_file(), {})
     try: return next((t.get("settings", {}).get("follow", True) for t in d["modules"]["scripts-tool"] if "tpn_switcher" in t.get("path", "")), True) is not False
     except (KeyError, TypeError, AttributeError): return True
 

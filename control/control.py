@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.11.1"
+VERSION = "1.12"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -220,11 +220,34 @@ def save_state():
 
 # ---------------------------------------------------------------- the schedule
 
+obs_at = {"file": "", "at": 0.0, "exe": "", "asked": 0.0}
+
+
+def obs_file():
+    """The file where OBS TPN keeps its scenes and scripts. Normally %APPDATA%\\obs-studio\\basic\\scenes\\TPN.json. If the switcher isn't in that one,
+    this looks through the other scene collections and through copies of OBS that keep their files in their own folder."""
+    usual = os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json")
+    if obs_at["file"] and time.time() - obs_at["at"] < 30: return obs_at["file"]
+    def has(p):
+        try:
+            with open(p, encoding="utf-8") as f: return any("tpn_switcher" in t.get("path", "") for t in json.load(f).get("modules", {}).get("scripts-tool", []))
+        except (OSError, ValueError, AttributeError): return False
+    found = usual
+    if not has(usual):
+        if WIN and time.time() - obs_at["asked"] > 120:
+            obs_at["asked"] = time.time(); obs_at["exe"] = command(["powershell", "-NoProfile", "-Command", "(Get-Process obs64 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path) -join '|'"], 20).strip() or obs_at["exe"]
+        own = [os.path.abspath(os.path.join(os.path.dirname(x), "..", "..", "config")) for x in obs_at["exe"].split("|") + [obs_exe() or ""] if x]
+        rest = [p for d in [os.environ.get("APPDATA", "")] + own for p in glob.glob(os.path.join(glob.escape(d), "obs-studio", "basic", "scenes", "*.json"))]
+        rest = [p for p in rest if has(p)]
+        if rest: found = max(rest, key=lambda p: (os.path.basename(p).lower() == "tpn.json", os.path.getmtime(p)))
+    if found != obs_at["file"] and found != usual: log("OBS keeps TPN's scenes in", found)
+    obs_at.update(file=found, at=time.time()); return found
+
+
 def obs_lineup():
     """The Lineup box as OBS last saved it, so this program and the switcher agree."""
-    p = os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json")
     try:
-        with open(p, encoding="utf-8") as f:
+        with open(obs_file(), encoding="utf-8") as f:
             tools = json.load(f).get("modules", {}).get("scripts-tool", [])
         text = next((t.get("settings", {}).get("lineup") for t in tools if "tpn_switcher" in t.get("path", "")), None)
     except (OSError, ValueError, AttributeError):
@@ -329,6 +352,7 @@ def look_at_pc():
     while True:
         try:
             machine["obs"] = obs_open()
+            if machine["obs"] == "other" and schedule.script_says(): machine["obs"] = "tpn"        # the switcher is running in it, whatever its window is called
             m = re.match(r"\s*(\d+),\s*(\d+),\s*(\d+)", command(["nvidia-smi", "--query-gpu=memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"]))
             machine["gpu"] = [int(x) for x in m.groups()] if m else None
             schedule.look()
@@ -636,9 +660,8 @@ VIDEO = (".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi")
 
 def switcher_path():
     """Where OBS loads the TPN script from, and the commercials folder if it was changed there."""
-    p = os.path.join(os.environ.get("APPDATA", ""), "obs-studio", "basic", "scenes", "TPN.json")
     try:
-        with open(p, encoding="utf-8") as f:
+        with open(obs_file(), encoding="utf-8") as f:
             for t in json.load(f).get("modules", {}).get("scripts-tool", []):
                 if "tpn_switcher" in t.get("path", ""):
                     return t["path"], t.get("settings", {}).get("ad_dir")
@@ -695,6 +718,12 @@ def new_switcher():
             log("new switcher in", path)
     except OSError as e:
         machine["switcher"] = "failed"; log("switcher:", e)
+
+
+def keep_switcher():
+    """OBS may only be set up after this program opens, so it keeps looking."""
+    while True:
+        new_switcher(); time.sleep(60)
 
 
 # ---------------------------------------------------------------- music
@@ -1240,7 +1269,7 @@ def picture():
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": s.getting, "update": s.update, "mine": s.alive(),
                     "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "desk": s.port if s.id in OWN and s.id != "news" else 0, "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
-    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], "addresses": schedule.addresses(), **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
+    return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], "addresses": schedule.addresses(), "obs_say": schedule.obs_say(), **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
@@ -1256,6 +1285,8 @@ def report():
     for s in ALL:
         lines += [f"   {s.id}: {x[:220]}" for x in tail(log_path(s)[:-4] + "-before.txt", 8)]
     lines += ["", f"== music: {music}", f"   songs={[(x['title'], x.get('took')) for x in songs()]}"] + ["   " + x[:300] for x in tail(os.path.join(LOGS, "music.txt"), 40)]
+    path = switcher_path()[0]; lines += ["", f"== OBS: file={obs_file()} there={os.path.exists(obs_file())}", f"   script={path} says={schedule.script_says()} follow={schedule.wanted()} following={bool(path) and schedule.following(path)} newest={bool(path) and schedule.script_is_current(path)}",
+              f"   notice={schedule.obs_say()}", "   no scene: " + ", ".join(x["scene"] for x in schedule.addresses() if x["has"] is False)] + ["   " + x for x in (schedule.now["text"] or "no schedule yet").splitlines()]
     lines += ["", f"== commercials: {ad_list()} switcher={machine['switcher']}", "", "== control center"] + ["   " + x[:220] for x in tail(os.path.join(LOGS, "control.txt"), 30)]
     return "\n".join(lines).replace(HOME, "~")
 
@@ -1380,7 +1411,7 @@ def main():
         run["on"] = False                 # the PC was restarted: wait for the button
     for s in ALL:
         background(check_up, s)
-    background(new_switcher); background(schedule.keep); background(themes.place); background(scores.check); background(get_show)
+    background(keep_switcher); background(schedule.keep); background(themes.place); background(scores.check); background(get_show)
     for s in SHOWS:
         if s.id in OWN:
             background(get_folder, s)

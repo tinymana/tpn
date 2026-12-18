@@ -10,12 +10,13 @@
   airs at the same times every day. If OBS restarts, the right show comes back.
 ]]
 local obs = obslua
-local SCRIPT = "1.8"      -- raise this with every change here, so the Control Center knows which one OBS is running
+local SCRIPT = "1.9"      -- raise this with every change here, so the Control Center knows which one OBS is running
 
 -- settings (edited in the Scripts window)
 local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
 local test_mode = false
 local follow, followed = true, ""     -- the schedule the TPN Control Center keeps in schedule.txt
+local heard = false                   -- whether that file has been found
 
 -- what is happening now
 local slot_ends = 0       -- when the show on air is due to finish
@@ -65,6 +66,7 @@ end
 local function follow_schedule()
   if not follow or test_mode then return end
   local f = io.open(script_path() .. "schedule.txt", "r")
+  heard = f ~= nil
   if not f then return end
   local text = f:read("*a")
   f:close()
@@ -135,6 +137,48 @@ local function scene_exists(name)
   local ok = obs.obs_scene_from_source(src) ~= nil
   obs.obs_source_release(src)
   return ok
+end
+
+-- Every show on the network and its page, so a missing scene can be made even before the show's first time on the air.
+-- A page named in schedule.txt wins over these.
+local PAGES = {
+  { "Weather", "http://127.0.0.1:8004/studio/#autostart" },
+  { "Church", "http://127.0.0.1:8005/sermon/#autostart" },
+  { "Omar", "http://127.0.0.1:8006/" },
+  { "PPN", "https://tinymana.github.io/puppetphilosophy/stream/" },
+  { "REDACTED", "http://127.0.0.1:8010/broadcast/?obs" },
+  { "News", "http://127.0.0.1:8007/studio/?obs" },
+  { "Foiled", "http://127.0.0.1:8011/studio/?obs" },
+  { "Psychic", "http://127.0.0.1:8012/studio/?obs" },
+  { "Sports", "http://127.0.0.1:8013/studio/?obs" },
+  { "History", "http://127.0.0.1:8014/studio/?obs" },
+  { "Morning", "http://127.0.0.1:8015/studio/?obs" },
+  { "Goldberg", "http://127.0.0.1:8016/studio/?obs" },
+  { "Chat", "http://127.0.0.1:8017/studio/?obs" },
+  { "Court", "http://127.0.0.1:8018/studio/?obs" },
+  { "AIM TV", "http://127.0.0.1:8020/aimtv/show/" },
+}
+
+-- The shows in the lineup, then, while the TPN schedule is followed, the rest of the network. Each scene once: { scene=, page= }
+local function every_show()
+  local list, have = {}, {}
+  local known = {}
+  for _, p in ipairs(PAGES) do known[p[1]] = p[2] end
+  for _, s in ipairs(shows) do
+    if not have[s.scene] then have[s.scene] = true; list[#list + 1] = { scene = s.scene, page = s.page or known[s.scene] } end
+  end
+  if follow then
+    for _, p in ipairs(PAGES) do
+      if not have[p[1]] then have[p[1]] = true; list[#list + 1] = { scene = p[1], page = p[2] } end
+    end
+  end
+  return list
+end
+
+local function missing_scenes()
+  local out = {}
+  for _, s in ipairs(every_show()) do if not scene_exists(s.scene) then out[#out + 1] = s.scene end end
+  return out
 end
 
 -- what viewers see right now, even if someone changed the scene by hand
@@ -279,11 +323,19 @@ local function get_ads_ready(now)
 end
 
 -- Shows this script can set up by itself: a scene with the show's page in it, made the first time it's needed.
-local PAGES = { ["AIM TV"] = "http://127.0.0.1:8020/aimtv/show/", ["News"] = "http://127.0.0.1:8007/studio/?obs", ["Foiled"] = "http://127.0.0.1:8011/studio/?obs" }
+local function name_taken(name)
+  local src = obs.obs_get_source_by_name(name)
+  if src == nil then return false end
+  obs.obs_source_release(src)
+  return true
+end
+
 local function make_missing_scene()
-  for _, s in ipairs(shows) do
-    local url = s.page or PAGES[s.scene]
-    if url and not scene_exists(s.scene) then
+  for _, s in ipairs(every_show()) do
+    local url = s.page
+    if url and not scene_exists(s.scene) and name_taken(s.scene) then
+      warn_once('Something in OBS is already called "' .. s.scene .. '" but it isn\'t a scene. Rename it, and the ' .. s.scene .. " scene makes itself.")
+    elseif url and not scene_exists(s.scene) then
       local o = obs.obs_data_create()
       obs.obs_data_set_string(o, "url", url)
       obs.obs_data_set_int(o, "width", 1920)
@@ -370,6 +422,14 @@ local function ad_over(now)
   return true
 end
 
+-- For the Control Center: what this script sees in OBS right now.
+local function tell()
+  local f = io.open(script_path() .. "switcher.txt", "w")
+  if not f then return end
+  f:write(string.format("version=%s\nfollow=%s\nheard=%s\nhold=%s\ntest=%s\nscene=%s\nmissing=%s\n", SCRIPT, tostring(follow), tostring(heard), tostring(hold), tostring(test_mode), current_scene(), table.concat(missing_scenes(), ", ")))
+  f:close()
+end
+
 ---------------------------------------------------------------- the clock
 
 local function start_show(show, now)
@@ -390,7 +450,11 @@ end
 local function tick()
   local now = os.time()
   if now % 30 == 0 or now >= slot_ends then follow_schedule() end
+  if now % 15 == 0 then tell() end
   if #shows == 0 then return end
+
+  -- one new scene at a time, and never in the same second as a change of scene
+  if now % 3 == 0 and not ad and not bump and not want_skip and slot_ends > 0 and (hold or slot_ends - now > 5) and make_missing_scene() then return end
 
   if ad then
     if current_scene() ~= AD_SCENE then ad = nil return end     -- someone changed the scene by hand
@@ -425,7 +489,7 @@ local function tick()
       if show.scene ~= here then break end
     end
   elseif now < slot_ends then
-    if now % 10 == 0 and slot_ends - now > 5 and not make_missing_scene() then right_page() get_ads_ready(now) end
+    if now % 10 == 0 and slot_ends - now > 5 then right_page() get_ads_ready(now) end
     return
   else
     if hold then return end
@@ -463,17 +527,64 @@ end
 function script_description()
   return [[<h2>TPN Switcher</h2>
 <p>Changes shows on the clock, with the Up Next screen in between.</p>
-<p>It follows the TPN schedule by itself. To run your own list for a while, untick that and use the Lineup box.<br>
-One show per line, in order from midnight. The list repeats to fill the day.<br>
-Write <b>Scene name | Title viewers see | Minutes</b>. The scene name must match OBS exactly.<br>
-Add <b>| once</b> to a line to play it only at the start of the day, like the overnight show.<br>
-Lineup changes start after the show that's on now.</p>]]
+<p>It follows the TPN schedule by itself and makes a scene for every show. To run your own list for a while, untick <b>Follow the TPN schedule</b>.</p>]]
+end
+
+local function html(s) return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
+
+-- what's going on, in plain words, for the top of the window
+local function status()
+  local out = { "<b>TPN Switcher " .. SCRIPT .. "</b>" }
+  if test_mode then out[#out + 1] = "<b>Test run is on:</b> every show lasts 1 minute, and the TPN schedule is ignored."
+  elseif not follow then out[#out + 1] = "Running your own list from the Lineup box."
+  elseif heard then out[#out + 1] = "Following the TPN schedule."
+  else out[#out + 1] = "<b>The TPN schedule isn't here yet.</b> Open the TPN Control Center and leave it running. Until then, your own list plays." end
+  if hold then out[#out + 1] = "<b>Hold is on,</b> so the show won't change." end
+  local gone = missing_scenes()
+  if #gone == 0 then out[#out + 1] = "Every show has its scene."
+  else out[#out + 1] = "<b>Scenes still to make:</b> " .. html(table.concat(gone, ", ")) .. ". They're made one at a time, a few seconds apart." end
+  return table.concat(out, "<br>")
+end
+
+local function today()
+  if #shows == 0 then return "The lineup is empty." end
+  local d, now = os.date("*t"), os.time()
+  local t = os.time({ year = d.year, month = d.month, day = d.day, hour = 0 })
+  local lines, day = {}, d.day
+  while os.date("*t", t).day == day and #lines < 60 do
+    local s, _, stops, key = slot_at(t)
+    s = voted_show(key) or s
+    local l = os.date("%I:%M %p", t):gsub("^0", "") .. "&nbsp;&nbsp;" .. html(s.title) .. (scene_exists(s.scene) and "" or " <i>(no scene yet)</i>")
+    lines[#lines + 1] = (now >= t and now < stops) and "<b>" .. l .. " (now)</b>" or l
+    t = stops
+  end
+  return "<b>Today</b><br>" .. table.concat(lines, "<br>")
 end
 
 function script_properties()
   local p = obs.obs_properties_create()
-  obs.obs_properties_add_bool(p, "follow", "Follow the TPN schedule (the Lineup box is only used when this is off)")
-  obs.obs_properties_add_text(p, "lineup", "Lineup", obs.OBS_TEXT_MULTILINE)
+  follow_schedule()
+  local info = obs.OBS_TEXT_INFO
+  if info then obs.obs_properties_add_text(p, "say", status(), info) end
+  obs.obs_properties_add_button(p, "look", "Check again", function(all)
+    follow_schedule()
+    obs.obs_property_set_description(obs.obs_properties_get(all, "say"), status())
+    obs.obs_property_set_description(obs.obs_properties_get(all, "day"), today())
+    return true
+  end)
+  local f = obs.obs_properties_add_bool(p, "follow", "Follow the TPN schedule")
+  if info then obs.obs_properties_add_text(p, "day", today(), info) end
+  local own = obs.obs_properties_add_text(p, "lineup", "Your own list", obs.OBS_TEXT_MULTILINE)
+  obs.obs_property_set_long_description(own, "One show per line, in order from midnight: Scene name | Title viewers see | Minutes. The list repeats to fill the day. Add | once to a line to play it only at the start of the day.")
+  obs.obs_property_set_visible(own, not follow)
+  obs.obs_property_set_modified_callback(f, function(all, _, set)
+    local on = obs.obs_data_get_bool(set, "follow")
+    if on ~= follow then script_update(set) end
+    obs.obs_property_set_visible(obs.obs_properties_get(all, "lineup"), not on)
+    obs.obs_property_set_description(obs.obs_properties_get(all, "say"), status())
+    obs.obs_property_set_description(obs.obs_properties_get(all, "day"), today())
+    return true
+  end)
   obs.obs_properties_add_int(p, "block", "Minutes, if a line has none", 1, 1440, 1)
   obs.obs_properties_add_text(p, "bumper", "Up Next scene", obs.OBS_TEXT_DEFAULT)
   obs.obs_properties_add_int(p, "bumper_secs", "Up Next seconds", 0, 120, 1)
