@@ -215,7 +215,9 @@ $('#yt').ontoggle=()=>$('#yt').open&&yt();$('#ytn').onclick=()=>{if(Y)$('#yt1').
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{const f=$('#'+b.dataset.copy);try{await navigator.clipboard.writeText(f.value)}catch(e){f.select();document.execCommand('copy')}const was=b.textContent;b.textContent='Copied';setTimeout(()=>b.textContent=was,1600)});
 $('#big').addEventListener('click',()=>{$('#yt').open=true;yt()});
 $('#obs').onclick=()=>press({do:'obs'});for(const k of['ahead','golive'])$('#'+k).onchange=e=>press({do:k,on:e.target.checked});
-$('#rep').onclick=async()=>{try{const t=await(await fetch('/api/report')).text();try{await navigator.clipboard.writeText(t);say('Copied. Paste it to Claude.')}catch(e){$('#report textarea').value=t;$('#report').hidden=false;$('#report textarea').select()}}catch(e){say('Couldn\u2019t make the report.')}};
+$('#rep').onclick=async()=>{say('Looking at the graphics card. This takes about 15 seconds\u2026');const got=fetch('/api/report').then(r=>r.text());
+  try{await navigator.clipboard.write([new ClipboardItem({'text/plain':got.then(t=>new Blob([t],{type:'text/plain'}))})]);say('Copied. Paste it to Claude.')}
+  catch(e){try{$('#report textarea').value=await got;$('#report').hidden=false;$('#report textarea').select()}catch(e){say('Couldn\u2019t make the report.')}}};
 $('#report button').onclick=()=>$('#report').hidden=true;
 setInterval(()=>txt($('#clock'),new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})),500);setInterval(look,1500);look();
 </script></body></html>

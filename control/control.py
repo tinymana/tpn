@@ -4,13 +4,13 @@ It also makes the music (ACE-Step), installs and updates TPN News and FOILED!, s
 It runs on the streaming PC only and answers only to this PC: http://127.0.0.1:8020
 The desktop icon opens it. Uses nothing outside Python's own library. Tiny Mana Studios.
 """
-import collections, glob, hashlib, http.client, http.server, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, urllib.request, webbrowser, zipfile
+import base64, collections, glob, hashlib, http.client, http.server, json, os, re, shutil, sqlite3, subprocess, sys, threading, time, urllib.request, webbrowser, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.16.1"
+VERSION = "1.17"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -1433,6 +1433,35 @@ def picture():
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}
 
 
+def graphics():
+    """Who is using the graphics card, how OBS draws its pages, and what OBS wrote about it. For the problem report. Nothing here touches keys or stream settings."""
+    L = ["", "== graphics", "   card: " + command(["nvidia-smi", "--query-gpu=name,driver_version,pstate,power.draw,power.limit,clocks.sm,clocks.max.sm,temperature.gpu,utilization.gpu,utilization.encoder,memory.used", "--format=csv,noheader"]).strip()]
+    if WIN:
+        ps = r"""$ErrorActionPreference='SilentlyContinue'
+Get-CimInstance Win32_VideoController | ForEach-Object { "adapter: $($_.Name) $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) $($_.CurrentRefreshRate)Hz" }
+Get-CimInstance Win32_Processor | ForEach-Object { "processor: $($_.Name) busy $($_.LoadPercentage)%" }
+$o=Get-CimInstance Win32_OperatingSystem; "memory free: $([math]::Round($o.FreePhysicalMemory/1MB,1)) of $([math]::Round($o.TotalVisibleMemorySize/1MB,1)) GB"
+$u=@{}; $m=@{}; $n=@{}; Get-CimInstance Win32_Process | ForEach-Object { $k=''; if ($_.CommandLine -match '--type=([\w-]+)') { $k=' '+$Matches[1] } elseif ($_.CommandLine -match 'python.* -m ([\w.]+)|(voice_worker|server)\.py') { $k=' '+$Matches[1]+$Matches[2] }; $n["$($_.ProcessId)"]=$_.Name+$k }
+(Get-Counter '\GPU Engine(*)\Utilization Percentage' -SampleInterval 2).CounterSamples | Where-Object CookedValue -gt 0.5 | ForEach-Object { if ($_.InstanceName -match 'pid_(\d+)_luid_(\w+)_phys.*engtype_(.+)$') { $u["$($Matches[1])|$($Matches[2])|$($Matches[3])"]+=$_.CookedValue } }
+(Get-Counter '\GPU Process Memory(*)\Dedicated Usage').CounterSamples | Where-Object CookedValue -gt 5e7 | ForEach-Object { if ($_.InstanceName -match 'pid_(\d+)_') { $m[$Matches[1]]+=$_.CookedValue } }
+$u.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 16 | ForEach-Object { $a=$_.Key -split '\|'; "busy $([math]::Round($_.Value,1))% $($a[2]) card=$($a[1]) pid=$($a[0]) $($n[$a[0]])" }
+$m.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 14 | ForEach-Object { "holds $([math]::Round($_.Value/1MB)) MB pid=$($_.Key) $($n[$_.Key])" }"""
+        L += ["   " + x.strip()[:200] for x in command(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", base64.b64encode(ps.encode("utf-16-le")).decode()], 45).splitlines() if x.strip()]
+    for x in read_json(obs_file(), {}).get("sources", []):
+        if x.get("id") == "browser_source":
+            k = x.get("settings", {}); L.append(f"   page: {x.get('name')} {str(k.get('url', '')).split('?')[0].split('#')[0]} {k.get('width')}x{k.get('height')} closes when hidden={k.get('shutdown', False)} own frame rate={k.get('fps_custom', False) and k.get('fps')}")
+    root = os.path.abspath(os.path.join(os.path.dirname(obs_file()), "..", ".."))
+    for f in ("user.ini", "global.ini"):
+        try:
+            with open(os.path.join(root, f), encoding="utf-8-sig", errors="replace") as h: L += [f"   {f}: {x.strip()}" for x in h if re.match(r"(BrowserHWAccel|ProcessPriority|Renderer)\b", x)]
+        except OSError: pass
+    logs = glob.glob(os.path.join(glob.escape(root), "logs", "*.txt"))
+    if logs:
+        with open(max(logs, key=os.path.getmtime), encoding="utf-8", errors="replace") as h: said = [x.strip() for x in h if re.search(r"adapter|hardware accel|hw accel|obs-browser|fps:|output resolution|base resolution|nvenc|preset|rate_control|bitrate:|lagged|skipped|overload|Hardware GPU|HAGS|dropped", x, re.I) and not re.search(r"key|token|https?:", x, re.I)]
+        L += ["   obs: " + x[:170] for x in said[:45] + said[45:][-12:]]
+    return L
+
+
 def report():
     p = picture()
     lines = [f"TPN Control Center {VERSION} report, {time.strftime('%Y-%m-%d %H:%M')}", f"on={run} obs={p['obs']} gpu={p['gpu']} drives={p['drives']} newsroom={p['newsroom']}",
@@ -1447,7 +1476,7 @@ def report():
     lines += ["", f"== music: {music}", f"   songs={[(x['title'], x.get('took')) for x in songs()]}"] + ["   " + x[:300] for x in tail(os.path.join(LOGS, "music.txt"), 40)]
     path = switcher_path()[0]; lines += ["", f"== OBS: file={obs_file()} there={os.path.exists(obs_file())}", f"   script={path} says={schedule.script_says()} follow={schedule.wanted()} following={bool(path) and schedule.following(path)} newest={bool(path) and schedule.script_is_current(path)}",
               f"   notice={schedule.obs_say()}", "   no scene: " + ", ".join(x["scene"] for x in schedule.addresses() if x["has"] is False)] + ["   " + x for x in (schedule.now["text"] or "no schedule yet").splitlines()]
-    lines += ["", f"== commercials: {ad_list()} switcher={machine['switcher']}", "", "== control center"] + ["   " + x[:220] for x in tail(os.path.join(LOGS, "control.txt"), 30)]
+    lines += ["", f"== commercials: {ad_list()} switcher={machine['switcher']}", *graphics(), "", "== control center"] + ["   " + x[:220] for x in tail(os.path.join(LOGS, "control.txt"), 30)]
     return "\n".join(lines).replace(HOME, "~")
 
 
