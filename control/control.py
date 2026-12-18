@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.12"
+VERSION = "1.13"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -137,6 +137,8 @@ class Show:
         self.seen = 0.0                 # when its port was first seen open
         self.want = False
         self.forced = None              # slot in which someone pressed Start (True) or Stop (False) by hand
+        self.rehearsed = False          # every line it has is recorded
+        self.later = 0.0                # don't try recording ahead again before this
         self.waited = 0.0               # when it started waiting for room on the graphics card
         self.fails = collections.deque(maxlen=5)
         self.retry_at = 0.0
@@ -200,6 +202,7 @@ mine = {}                   # ports this program used for its own check-ups -> w
 
 
 def load_state():
+    recorded.update({k: v for k, v in read_json(RECORDED, {}).items() if isinstance(v, int)})
     try:
         with open(STATE, encoding="utf-8") as f:
             d = json.load(f)
@@ -402,7 +405,7 @@ def check_up(s):
         if s.pid:
             h = ask(s.port, s.check)
             if h and (h.get("ok") or s is NEWS):
-                s.health, s.answered, s.problem = h, time.time(), ""
+                s.health, s.answered, s.problem = h, time.time(), ""; count_parts(s)
                 if s.id in ("weather", "church"):
                     s.stats = ask(s.port, "/stats")
         else:
@@ -437,6 +440,42 @@ def crowded(gap=None):
     g = machine["gpu"]
     if g: return "full" if g[1] - g[0] < NEED else ""
     return "full" if sum(bool(s.pid or s.alive()) for s in ALL) >= 3 else ""
+
+
+# ---------------------------------------------------------------- recording ahead
+
+ENOUGH = 6                  # a show needs this many recorded parts before it goes on the air. Until then its stand-in does
+RECORDED = os.path.join(HERE, "recorded.json")
+recorded = {}               # show id -> how many of its parts were recorded when it was last open
+ahead = {"id": "", "low": None, "at": 0.0}
+
+
+def count_parts(s):
+    """Remembers how much of a show is recorded, even while it's closed."""
+    n = (s.health or {}).get("ready")
+    if s.id not in OWN or s.id == "news" or not isinstance(n, int) or recorded.get(s.id) == n: return
+    recorded[s.id] = n
+    try:
+        with open(RECORDED + ".tmp", "w", encoding="utf-8") as f: json.dump(recorded, f)
+        os.replace(RECORDED + ".tmp", RECORDED)
+    except OSError as e: log("recorded:", e)
+
+
+def record_ahead(now, line):
+    """Opens one show at a time, long before it airs, until every line it has is recorded. Nobody should meet a show with half its voices missing.
+    Never during AIM TV, which needs the graphics card for its pictures, and never while music is being made."""
+    if not run["on"] or music["making"] or line[0][0] == "aim tv": ahead["id"] = ""; return ""
+    s = BY.get(ahead["id"])
+    if s and s.getting: pass
+    elif s and s.health and now - s.answered < 25:
+        left = s.health.get("waiting") or 0
+        if ahead["low"] is None or left < ahead["low"]: ahead.update(low=left, at=now)
+        if not left and now - max(s.started, s.seen) > 25 and now - ahead["at"] > 15: s.rehearsed = True; log("all recorded:", s.id, s.health.get("ready")); s = None
+        elif left and now - ahead["at"] > 600: s.later = now + 3600; log("recording ahead stalled:", s.id, left); s = None
+    elif s and now - ahead["at"] > 900: s.later = now + 1800; s = None          # it never got room, or never opened
+    if s and not s.getting and s.found: return s.id
+    when = schedule.next_times(now); can = [x for x in SHOWS if x.id in OWN and x.id != "news" and x.id in when and x.found and not x.getting and not x.rehearsed and x.later < now and not x.forced]
+    s = min(can, key=lambda x: when[x.id], default=None); ahead.update(id=s.id if s else "", low=None, at=now); return ahead["id"]
 
 
 def make_room(keep):
@@ -608,6 +647,12 @@ def watch_once():
     soon = {live} | {x[0] for x in line if x[2] - now < 90}          # on the air, or about to be
     if run["ahead"] and ahead_for[0] != slot: run["ahead"] = False           # it lasts until the next show
     need = needed(now)
+    early = record_ahead(now, line)
+    if early and early not in need:
+        x = BY[early]
+        if (x.pid or x.alive()) and x.id not in soon and any(not (o.pid or o.alive()) and o.found for o in SHOWS if o.id in need) and crowded(0) == "full":       # a show that airs sooner needs the room
+            log("recording ahead gives way:", early); stop(x); x.later = now + 600; ahead["id"] = ""
+        else: need = need | {early}
     g = machine["gpu"]
     if g and g[1] - g[0] < TIGHT and now - squeezed[0] > 60: make_room(soon)
     for s in sorted(ALL, key=lambda s: (s.id != live, s.id not in soon, s.id == "weather")):
@@ -638,7 +683,7 @@ def watch_once():
                 if not s.pid and not s.alive():
                     full = crowded(10 if s.id in soon else None)
                     if full and (s.id not in soon or full == "wait" or make_room(soon)):
-                        if full == "full" and not s.waited: s.waited = now; note(f"{s.name} is waiting for room on the graphics card.")
+                        if full == "full" and not s.waited and s.id != early: s.waited = now; note(f"{s.name} is waiting for room on the graphics card.")
                     elif now >= s.retry_at:
                         s.waited = 0.0
                         if s is NEWS: s.retry_at = now + 1800; background(start_newsroom)
@@ -648,7 +693,7 @@ def watch_once():
                 elif s.alive() and not s.pid and now - s.started > LOAD_LIMIT:
                     note(f"{s.name} took too long to load. Restarting it."); restart(s)
             elif s is not NEWS and run["on"] and (s.pid or s.alive()) and not (s.forced and s.forced[1]) and now - max(s.used, s.started, s.seen) > IDLE:
-                note(f"Closed the voices for {s.name} to free the graphics card. They come back before it airs."); stop(s)
+                note(f"{s.name} is all recorded, so its voices are closed until it airs." if s.rehearsed else f"Closed the voices for {s.name} to free the graphics card. They come back before it airs."); stop(s)
         finally:
             s.lock.release()
 
@@ -821,13 +866,13 @@ def get_folder(s):
                         if was_on: stop(s)
                         for p in old:
                             os.replace(at(p) + ".new", at(p))
-                        s.found = bool(s.find())
+                        s.found = bool(s.find()); s.rehearsed = False          # new scripts may need recording
                         if was_on and s.want: start(s)
                     finally:
                         s.busy = ""
                 note(f"{s.name} is installed." if len(old) == len(files) else f"{s.name} has a new version.")
             s.getting = ""
-            time.sleep(1800)
+            time.sleep(600)
         except Exception as e:
             log(s.name + ":", repr(e)); s.getting = "" if s.find() else f"Can't get {s.name} right now. Trying again soon."
             time.sleep(60)
@@ -1267,7 +1312,7 @@ def picture():
     for s in ALL:
         st = s.state()
         out.append({"id": s.id, "name": s.name, "state": st, "problem": s.problem, "busy": s.busy, "getting": s.getting, "update": s.update, "mine": s.alive(),
-                    "in_use": now - s.used < 20, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
+                    "in_use": now - s.used < 20, "early": ahead["id"] == s.id, "since": s.started if s.alive() else 0, "health": s.health, "stats": s.stats,
                     "desk": s.port if s.id in OWN and s.id != "news" else 0, "found": s.found, "last": (tail(log_path(s), 1) or [""])[0] if st in ("starting", "problem") else ""})
     return {"version": VERSION, "now": now, "run": run, "starting": button.locked(), "steps": steps, "music": {**music, "songs": songs(), "all": len(aim["catalog"]), "show": aim["state"], "here": bool(aim["files"])}, "themes": themes.picture(), "scores": scores.picture(), "ads": ad_list(), "shows": out, "notes": list(notes)[:5], "addresses": schedule.addresses(), "obs_say": schedule.obs_say(), **machine, "drives": [[n, f if now - at < 150 else None, t] for n, f, t, at in list(machine["drives"].values())],
             "slots": [{"id": a, "title": b, "start": c, "end": d} for a, b, c, d in slots(now)]}

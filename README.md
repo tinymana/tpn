@@ -61,3 +61,9 @@ Scene names are in `schedule.json`. Theme songs (`control/themes.json`) are matc
 `live.js` covers the YouTube player with a picture of the show whenever YouTube says the channel isn't live, checks again every 3 minutes, and takes the picture away once the stream is back. Every site with a live player loads it from here: this one, TPN-bnb, TPN-History-Unearthed, TPN-sports, TPN-money, Church and yourweatherlive. `data-off` is the picture. If YouTube doesn't answer, the player is left as it is.
 
 YouTube also says "not live" when **Allow embedding** is off in the stream's settings, so keep that on.
+
+## Recording ahead
+
+The Control Center opens each show long before it airs, one at a time and soonest first, and leaves it open until every line is recorded. It stays out of the way: never during AIM TV, never while music is being made, and it closes if a show that airs sooner needs the graphics card. A show with fewer than 6 recorded parts doesn't go on the air. Its stand-in keeps the hour. `control/recorded.json` on the PC holds the counts.
+
+A show that runs out of recorded parts on the air goes round again, longest ago first. It never waits on its title card.

@@ -50,7 +50,22 @@ def build(d, can=lambda scene: True):
 
 def can(scene):
     s = core.BY.get(scene.lower())
-    return s is None or s.id not in core.OWN or bool(s.find())
+    if s is None or s.id not in core.OWN: return True
+    if not s.find(): return False
+    n = core.recorded.get(s.id)                                    # not known yet: give it the benefit of the doubt
+    return n is None or n >= core.ENOUGH or core.slots()[0][0] == s.id
+
+
+def next_times(t):
+    """When each show is next due, in the full schedule, whether or not its stand-in has the place for now: {show id: time}."""
+    if not now["plan"]: return {}
+    d = time.localtime(t); start = time.mktime((d.tm_year, d.tm_mon, d.tm_mday, 0, 0, 0, 0, 0, -1)); out = {}
+    for day in (0, 86400):
+        at = start + day
+        for scene, _, mins in build(now["plan"]):
+            if at + mins * 60 > t: out.setdefault(scene.lower(), at)
+            at += mins * 60
+    return out
 
 
 def page(scene):

@@ -155,7 +155,7 @@ function details(s){
   if(s.state=='starting')return s.last&&!/^\d+%|it\/s/.test(s.last)?s.last:'This takes about a minute.';
   if(s.state=='stuck')return'It restarts by itself if this lasts 3 minutes.';
   if(s.id=='news'&&s.state=='ready'&&s.health){const h=s.health,a=[h.stories?`${h.stories} stories`:"Getting the stories"];if(h.updated)a.push('checked '+time(h.updated));if(h.stories)a.push(h.waiting?h.waiting+' lines left to record':'all recorded');if(s.in_use)a.unshift('In use by a show right now');if(s.getting)a.push('new version waiting');return a.join(' \u00b7 ')}
-  if(DESK[s.id]&&s.state=='ready'&&s.health){const h=s.health,a=[`${h.ready} segment${h.ready==1?'':'s'} ready`,h.waiting?h.waiting+' lines left to record':'all recorded'];if(s.in_use)a.unshift('In use by a show right now');if(s.getting)a.push('new version waiting');return a.join(' \u00b7 ')}
+  if(DESK[s.id]&&s.state=='ready'&&s.health){const h=s.health,a=[`${h.ready} segment${h.ready==1?'':'s'} ready`,h.waiting?h.waiting+' lines left to record':'all recorded'];if(s.in_use)a.unshift('In use by a show right now');else if(s.early&&h.waiting)a.unshift('Recording ahead of its show');if(s.getting)a.push('new version waiting');return a.join(' \u00b7 ')}
   if(s.state=='ready'){const a=[];if(s.in_use)a.push('In use by a show right now');const t=s.stats;
     if(t){if(t.made)a.push(t.made+' lines made');if(t.warm_queue)a.push(t.warm_queue+' more to record');if(t.saving===false)a.push('can\u2019t save lines to the drive right now')}
     if(s.id=='omar'&&s.health){if(s.health.voice===false)a.push(s.health.voice_error?'voice didn\u2019t load':'voice still loading');if(s.health.chat)a.push('YouTube chat: '+s.health.chat)}
