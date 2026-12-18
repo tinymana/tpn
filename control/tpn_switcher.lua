@@ -10,7 +10,7 @@
   airs at the same times every day. If OBS restarts, the right show comes back.
 ]]
 local obs = obslua
-local SCRIPT = "1.11"      -- raise this with every change here, so the Control Center knows which one OBS is running
+local SCRIPT = "1.12"      -- raise this with every change here, so the Control Center knows which one OBS is running
 
 -- settings (edited in the Scripts window)
 local shows, block, bumper, bumper_secs, preload_secs, hold = {}, 120, "", 10, 6, false
@@ -30,7 +30,7 @@ local standing = false     -- whether the Please Stand By screen is up, by the b
 local resuming = false     -- the box was just unticked, so the show that's due comes back at once
 local jingle = 0           -- which jingle played last; jingle-1.mp3, jingle-2.mp3 and so on take turns
 local warned = {}
-local hotkey = obs.OBS_INVALID_HOTKEY_ID
+local release_preload, print_schedule      -- further down. Local, so a new version of this script never mixes with the one before
 
 -- commercials: any videos in this folder take turns between shows
 local AD_SCENE, AD_SOURCE = "Commercials", "TPN Commercial"
@@ -618,6 +618,7 @@ local function tick()
   if now % 30 == 0 or now >= slot_ends then follow_schedule() end
   if now % 15 == 0 then tell() end
   read_air(now)
+  if now % 20 == 10 and TPN.newer(now) then return end
   if stand_by(now) then return end
   if not ad and not bump and slot_ends > 0 and not want_skip and keep_picture(now) then return end
   if #shows == 0 then return end
@@ -817,18 +818,81 @@ function print_schedule()
   say("Today on TPN\n" .. table.concat(lines, "\n"))
 end
 
-function script_load(s)
-  hotkey = obs.obs_hotkey_register_frontend("tpn_next_show", "TPN: next show now", function(pressed) if pressed then want_skip = true end end)
-  local a = obs.obs_data_get_array(s, "tpn_next_show")
-  obs.obs_hotkey_load(hotkey, a)
-  obs.obs_data_array_release(a)
-  obs.timer_add(tick, 1000)
+---------------------------------------------------------------- new versions of this script
+-- The Control Center saves a new version over this file. OBS would only use it after a click on the round arrow, so the script
+-- loads it by itself, a while before a change of show. OBS keeps calling the same few functions, and those pass it on to the newest version.
+local first = TPN == nil or TPN.unloaded
+TPN = first and { tried = "" } or TPN
+TPN.description, TPN.properties, TPN.defaults, TPN.update = script_description, script_properties, script_defaults, script_update
+TPN.version, TPN.end_preload = SCRIPT, end_preload
+TPN.skip = function() want_skip = true end
+TPN.calm = function(now) return slot_ends - now > 30 and not ad and not bump and not rescued and not standing and not trouble and not resuming and not preloaded and not want_skip end
+TPN.keep = function() return { slot_ends = slot_ends, line = line, last_ad = last_ad, jingle = jingle, ads_ready = ads_ready, weather_turn = weather_turn } end
+TPN.resume = function(k) slot_ends, line, last_ad, jingle, ads_ready, weather_turn = k.slot_ends or 0, k.line or 0, k.last_ad, k.jingle or 0, k.ads_ready, k.weather_turn or false end
+TPN.beat = tick                       -- the clock of the version that's running
+
+function TPN.newer(now)
+  if not TPN.calm(now) then return false end
+  local path = script_path() .. "tpn_switcher.lua"
+  local f = io.open(path, "r")
+  if not f then return false end
+  local text = f:read("*a")
+  f:close()
+  local v = text:match('\nlocal SCRIPT = "([%d.]+)"')
+  if not v or v == TPN.version or text == TPN.tried or not text:find("return TPN%s*$") then return false end
+  TPN.tried = text
+  local old, kept = {}, TPN.keep()
+  for k, x in pairs(TPN) do if k ~= "before" and k ~= "tried" and k ~= "json" then old[k] = x end end
+  local chunk, why = loadfile(path)
+  local ok = chunk ~= nil
+  if ok then ok, why = pcall(function() chunk(); TPN.settings(TPN.update); TPN.resume(kept) end) end
+  if not ok then
+    for k, x in pairs(old) do TPN[k] = x end
+    obs.script_log(obs.LOG_WARNING, "The new version " .. v .. " didn't load, so this one carries on: " .. tostring(why))
+    return false
+  end
+  TPN.before = old
+  say("Now running version " .. v)
+  return true
 end
 
-function script_save(s)
-  local a = obs.obs_hotkey_save(hotkey)
-  obs.obs_data_set_array(s, "tpn_next_show", a)
-  obs.obs_data_array_release(a)
+if first then
+  local function fresh(s) TPN.json = obs.obs_data_get_json(s) end
+  function TPN.settings(f)            -- the settings as OBS last gave them, for a version that has just been loaded
+    local s = obs.obs_data_create_from_json(TPN.json or "{}")
+    TPN.defaults(s); f(s); obs.obs_data_release(s)
+  end
+  local hotkey = obs.OBS_INVALID_HOTKEY_ID
+  function script_description() return TPN.description() end
+  function script_properties() return TPN.properties() end
+  function script_defaults(s) TPN.defaults(s) end
+  function script_update(s) fresh(s); TPN.update(s) end
+  function script_load(s)
+    fresh(s)
+    hotkey = obs.obs_hotkey_register_frontend("tpn_next_show", "TPN: next show now", function(pressed) if pressed then TPN.skip() end end)
+    local a = obs.obs_data_get_array(s, "tpn_next_show")
+    obs.obs_hotkey_load(hotkey, a)
+    obs.obs_data_array_release(a)
+    local bad = 0
+    obs.timer_add(function()
+      local ok, why = pcall(TPN.beat)
+      if ok then bad = 0 return end
+      bad = bad + 1
+      if bad < 4 then obs.script_log(obs.LOG_WARNING, "Something went wrong: " .. tostring(why)) end
+      if bad == 3 and TPN.before then                                  -- a new version that doesn't work: back to the one that did
+        local old, kept = TPN.before, TPN.keep()
+        for k, x in pairs(old) do TPN[k] = x end
+        TPN.before = nil
+        pcall(TPN.resume, kept)
+        obs.script_log(obs.LOG_WARNING, "Back to version " .. TPN.version)
+      end
+    end, 1000)
+  end
+  function script_save(s)
+    local a = obs.obs_hotkey_save(hotkey)
+    obs.obs_data_set_array(s, "tpn_next_show", a)
+    obs.obs_data_array_release(a)
+  end
+  function script_unload() TPN.end_preload(); TPN.unloaded = true end
 end
-
-function script_unload() end_preload() end
+return TPN

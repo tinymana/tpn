@@ -26,7 +26,16 @@ def check(d):
         for name, _ in stand_in(x, 1):
             if not shows[name]["ready"]: raise ValueError(f"the stand-in at {x[0]} isn't ready either")
         if not shows[x[1]]["ready"] and not stand_in(x, 1): raise ValueError(f"nothing can play at {x[0]}")
+    for date, swap in d.get("once", {}).items():
+        time.strptime(date, "%Y-%m-%d")
+        if any(x not in shows or not shows[x]["ready"] for x in swap.values()): raise ValueError(f"the change for {date}")
     return d
+
+
+def for_day(d, t):
+    """A change for one date only: "once": {"2026-12-19": {"AIM TV": "Guide"}}. It's handed over 15 minutes before midnight, so it's there when the day starts."""
+    swap = d.get("once", {}).get(time.strftime("%Y-%m-%d", time.localtime(t + 900)))
+    return {**d, "day": [[x[0], swap.get(x[1], x[1]), *x[2:]] for x in d["day"]]} if swap else d
 
 
 def stand_in(x, mins):
@@ -123,7 +132,8 @@ def obs_say():
     if not path: return {"bad": True, "title": "OBS TPN doesn't have the switcher script", "steps": ["In OBS TPN, open Tools > Scripts.", f"Click + and choose {here}", "Wait a minute. The scenes make themselves."]}
     said = script_says()
     if core.machine["switcher"] == "failed": return {"bad": True, "title": "The new switcher script couldn't be saved", "steps": [f"Copy {here} over {path}", "In OBS TPN, open Tools > Scripts, click tpn_switcher.lua, then click the round arrow under the list."]}
-    if core.machine["switcher"] == "reload" and not (said and script_is_current(path)): return {"bad": True, "title": "OBS is still running the old switcher script", "steps": ["In OBS TPN, open Tools > Scripts.", "Click tpn_switcher.lua in the list.", "Click the round arrow under the list. The new shows and their scenes come in by themselves."]}
+    updates_itself = tuple(map(int, said.get("version", "0").split("."))) >= (1, 12)
+    if core.machine["switcher"] == "reload" and not (said and script_is_current(path)) and not updates_itself: return {"bad": True, "title": "OBS is still running the old switcher script", "steps": ["In OBS TPN, open Tools > Scripts.", "Click tpn_switcher.lua in the list.", "Click the round arrow under the list. The new shows and their scenes come in by themselves."]}
     if said.get("trouble") == "true": return {"bad": True, "title": "The Please Stand By screen is on the air", "steps": ["To bring the shows back, untick Technical difficulties in OBS TPN, under Tools > Scripts. If you clicked the Stand By scene instead, click any other scene."]}
     if said.get("test") == "true": return {"bad": True, "title": "Test run is on", "steps": ["In OBS TPN, open Tools > Scripts and untick Test run. Until then every show lasts 1 minute."]}
     if not wanted(): return {"bad": True, "title": "OBS isn't following the TPN schedule", "steps": ["In OBS TPN, open Tools > Scripts, click tpn_switcher.lua and tick Follow the TPN schedule."]}
@@ -198,7 +208,7 @@ def keep():
                 except Exception as e: core.log(name + ":", repr(e)[:200])
         try:
             d = check(core.read_json(mine, {}))
-            now["plan"] = d; new_shows(d); hand_over()
+            now["plan"] = for_day(d, time.time()); new_shows(d); hand_over()
         except Exception as e: core.log("schedule:", repr(e)[:200])
         time.sleep(15)
 

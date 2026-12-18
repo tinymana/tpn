@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 WIN = os.name == "nt"
 PORT = 8020
-VERSION = "1.15"
+VERSION = "1.16"
 LOGS = os.path.join(HERE, "logs")
 STATE = os.path.join(HERE, "state.json")
 QUIET = {"creationflags": 0x08000000} if WIN else {}        # no black windows
@@ -294,13 +294,35 @@ def day_ahead():
     return {"day": [{"id": a, "title": b, "start": c, "end": d, "pic": a.replace(" ", ""), "about": next((v for k, v in youtube.ABOUT.items() if k.lower() == a), "")} for a, b, c, d in slots(now, 64) if c < now + 86400]}
 
 
+def picture_first(now):
+    """Whether viewers are watching a show the graphics card has to draw. Then nothing is recorded that can wait: recording takes turns with the picture
+    and makes it jerky. The schedule screen and the Please Stand By screen are the breaks when everything gets recorded."""
+    if not on_air(): return False
+    scene = schedule.script_says().get("scene")
+    return scene not in ("Guide", "Stand By") if scene else slots(now)[0][0] != "guide"
+
+
+HOLDS = os.path.join(HERE, "hold")
+
+
+def set_holds(now):
+    """Tells each show whether to wait: a fresh file with its name means only lines that can't wait (a new score, a viewer's question). A show on the air with almost nothing to play may record."""
+    first, live = picture_first(now), slots(now)[0][0]
+    os.makedirs(HOLDS, exist_ok=True)
+    for s in SHOWS:
+        p = os.path.join(HOLDS, s.id)
+        if first and s.id != "news" and not (s.id in OWN and s.id == live and ((s.health or {}).get("ready") or 0) < 4):
+            with open(p, "w"): pass
+        elif os.path.exists(p): os.remove(p)
+
+
 def needed(now):
-    """Which voices the schedule needs. Weather also stays on (recording its regular lines) except while Church is preaching, as long as there's room."""
+    """Which voices the schedule needs. In a break, Weather is open too, recording its regular lines."""
     s = slots(now)
     want = {x[0] for x in s if x[2] - EARLY.get(x[0], LEAD) <= now}
     if run["ahead"]:                                 # somebody is about to press Next show now in OBS
         want |= {next((x[0] for x in s[1:] if x[0] in BY and x[0] != s[0][0]), s[0][0])}
-    if s[0][0] != "church" and not music["making"]:
+    if s[0][0] != "church" and not music["making"] and not picture_first(now):      # Weather's regular lines are recorded in the breaks
         want.add("weather")
     return want
 
@@ -469,8 +491,8 @@ def count_parts(s):
 
 def record_ahead(now, line):
     """Opens one show at a time, long before it airs, until every line it has is recorded. Nobody should meet a show with half its voices missing.
-    Never during AIM TV, which needs the graphics card for its pictures, never during Weather or Church, which record what they say as they go, and never while music is being made."""
-    if not run["on"] or music["making"] or line[0][0] in ("aim tv", "weather", "church") or line[0][3] - now < 90:
+    Only in a break (see picture_first), and never while music is being made."""
+    if not run["on"] or music["making"] or picture_first(now) or line[0][3] - now < 90:
         x = BY.get(ahead["id"]); ahead["id"] = ""
         if x and (x.pid or x.alive()) and x.id not in needed(now) and now - x.used > 30: log("recording ahead pauses:", x.id); stop(x)
         return ""
@@ -505,7 +527,7 @@ def start(s):
         folder, py, extra = spot
         if not os.path.exists(py):
             s.problem = "Its Python is missing. Weather has to be installed first."; return False
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8:replace", **extra}
+        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8:replace", "TPN_HOLD": os.path.join(HOLDS, s.id), **extra}
         env.pop("PYTHONHOME", None); env.pop("PYTHONPATH", None); env.pop("__PYVENV_LAUNCHER__", None)
         old = log_path(s)
         try:
@@ -628,6 +650,47 @@ def update(s, again=True):
             s.busy = ""
 
 
+# ---------------------------------------------------------------- this program updates itself
+
+def newest_control():
+    """Gets a new version of this program, tries it out in a folder of its own, and puts it in at a quiet moment. The shows and OBS keep running."""
+    time.sleep(90); src, bad = "https://raw.githubusercontent.com/tinymana/tpn/main/control/", set()
+    num = lambda v: tuple(map(int, v.split(".")))
+    while True:
+        try:
+            v = re.search(rb'^VERSION = "([\d.]+)"', fetch(src + "control.py"), re.M)[1].decode()
+            if num(v) > num(VERSION) and v not in bad:
+                spot = os.path.join(HERE, "next"); shutil.rmtree(spot, ignore_errors=True); os.makedirs(spot); z = os.path.join(HERE, "next.zip")
+                with open(z, "wb") as f: f.write(fetch(src + "tpn-control.zip"))
+                with zipfile.ZipFile(z) as f:
+                    names = f.namelist()
+                    if not all(re.fullmatch(r"(art/)?[\w.-]+", n) for n in names): raise ValueError("the download has files that don't belong")
+                    f.extractall(spot)
+                os.remove(z)
+                got = subprocess.run([sys.executable, "-c", "import control; open('tried.txt', 'w').write(control.VERSION)"], cwd=spot, timeout=90, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, **QUIET)
+                said = ""
+                if os.path.exists(os.path.join(spot, "tried.txt")):
+                    with open(os.path.join(spot, "tried.txt")) as f: said = f.read()
+                if got.returncode or said != v:
+                    if said and said != v: raise ValueError("GitHub is still handing out the old one")         # it catches up within minutes
+                    bad.add(v); raise ValueError(f"version {v} doesn't start here")
+                while not quiet_moment(): time.sleep(5)
+                for n in names:
+                    if n.endswith("/"): continue
+                    to = os.path.join(HERE, *n.split("/")); os.makedirs(os.path.dirname(to), exist_ok=True); os.replace(os.path.join(spot, *n.split("/")), to)
+                shutil.rmtree(spot, ignore_errors=True); log("new Control Center", v, "- starting it"); save_state()
+                subprocess.Popen([sys.executable, os.path.join(HERE, "control.py"), "--quiet", "--again"], cwd=HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **QUIET)
+                os._exit(0)
+        except Exception as e: log("control center update:", repr(e)[:200])
+        time.sleep(600)
+
+
+def quiet_moment():
+    """AIM TV plays from this program, so never then. Otherwise when a show has just settled in and nothing is being started, copied or made."""
+    now = time.time(); id, _, a, b = slots(now)[0]
+    return id != "aim tv" and now - a > 60 and b - now > 180 and music["state"] != "working" and not music["making"] and not button.locked() and not any(s.busy or s.getting or (s.alive() and not s.pid) for s in ALL)
+
+
 # ---------------------------------------------------------------- keeping it going
 
 notes = collections.deque(maxlen=12)
@@ -672,7 +735,7 @@ def watch_once():
     line = slots(now); slot, live = line[0][2], line[0][0]
     soon = {live} | {x[0] for x in line if x[2] - now < 90}          # on the air, or about to be
     if run["ahead"] and ahead_for[0] != slot: run["ahead"] = False           # it lasts until the next show
-    need = needed(now)
+    need = needed(now); set_holds(now)
     early = record_ahead(now, line)
     if early and early not in need:
         x = BY[early]
@@ -723,6 +786,9 @@ def watch_once():
         finally:
             s.lock.release()
     tell_switcher(time.time())
+    due = schedule.next_times(now)
+    for s in SHOWS:                           # new voices for Weather, Church and Omar go in by themselves while they're off the air
+        if s.update and not s.busy and s.id not in soon | need and not (s.pid or s.alive()) and due.get(s.id, 0) - now > 600: s.update = False; background(update, s, False)
 
 
 # ---------------------------------------------------------------- commercials
@@ -1369,7 +1435,7 @@ def picture():
 def report():
     p = picture()
     lines = [f"TPN Control Center {VERSION} report, {time.strftime('%Y-%m-%d %H:%M')}", f"on={run} obs={p['obs']} gpu={p['gpu']} drives={p['drives']} newsroom={p['newsroom']}",
-             "now: " + p["slots"][0]["title"], ""]
+             "now: " + p["slots"][0]["title"], f"recorded parts: {recorded} recording ahead: {ahead['id']} picture first: {picture_first(time.time())}", ""]
     for s in ALL:
         spot = s.find()
         lines += [f"== {s.id}: {s.state()} pid={s.pid} folder={spot and spot[0]} python_ok={bool(spot and os.path.exists(spot[1]))} {s.problem}", f"   health={s.health} stats={s.stats}"]
@@ -1490,10 +1556,12 @@ class Server(http.server.ThreadingHTTPServer):
 def main():
     os.makedirs(LOGS, exist_ok=True)
     url = f"http://127.0.0.1:{PORT}/"
-    try:
-        server = Server(("127.0.0.1", PORT), Page)
-    except OSError:                       # it's already running, so just show it
-        webbrowser.open(url); return
+    for n in range(40 if "--again" in sys.argv else 1):
+        try: server = Server(("127.0.0.1", PORT), Page); break
+        except OSError: time.sleep(1 if "--again" in sys.argv else 0)          # the last version is still closing
+    else:                                 # it's already running, so just show it
+        if "--again" not in sys.argv: webbrowser.open(url)
+        return
     out = open(os.path.join(LOGS, "control.txt"), "w", encoding="utf-8", errors="replace", buffering=1)
     sys.stdout = sys.stderr = out
     log("TPN Control Center", VERSION, sys.version)
@@ -1511,7 +1579,7 @@ def main():
             background(get_folder, s)
     for d in ("C:\\", "D:\\") if WIN else ("/",):
         background(look_at_drive, d)
-    background(find_shows); background(look_at_pc); background(watch); background(check_updates); background(keep_newsroom_new)
+    background(find_shows); background(look_at_pc); background(watch); background(check_updates); background(keep_newsroom_new); background(newest_control)
     if "--quiet" not in sys.argv:
         webbrowser.open(url)
     while True:

@@ -62,9 +62,17 @@ Scene names are in `schedule.json`. Theme songs (`control/themes.json`) are matc
 
 YouTube also says "not live" when **Allow embedding** is off in the stream's settings, so keep that on.
 
-## Recording ahead
+## The picture comes first
 
-The Control Center opens each show long before it airs, one at a time and soonest first, and leaves it open until every line is recorded. It stays out of the way: never during AIM TV, Weather or Church, never while music is being made, and it closes if a show that airs sooner needs the graphics card. A show with fewer than 6 recorded parts doesn't go on the air. Its stand-in keeps the hour. `control/recorded.json` on the PC holds the counts.
+Recording voices and drawing a show both need the graphics card, and doing both at once makes the picture jerky. So while a show is on the air, the Control Center tells every show to wait (a fresh file in `control/hold`, given to each show as `TPN_HOLD`). Then they only record lines that can't wait, such as a new score or a reply to a viewer. Weather's voices are only loaded for its own ten minutes.
+
+Everything else is recorded in the breaks: while the `Guide` or `Stand By` scene is on, or when OBS isn't streaming. Shows are opened one at a time, soonest first, until every line is recorded. A show with fewer than 6 recorded parts doesn't go on the air. Its stand-in keeps the hour. `recorded.json` on the PC holds the counts.
+
+To change one date only, add `"once": {"2026-12-19": {"AIM TV": "Guide"}}` to `schedule.json`.
+
+## It updates itself
+
+Since 1.16 the Control Center gets its own new versions from GitHub, tries them in a separate folder first, and restarts at a quiet moment. The OBS script (since 1.12) loads its own new versions too, and goes back to the last one if a new one doesn't work. New voices for Weather, Church and Omar go in while they're off the air. **So anything pushed here reaches the PC by itself: raise `VERSION` (and `SCRIPT`), and test first.**
 
 A show that runs out of recorded parts on the air goes round again, longest ago first. It never waits on its title card.
 
